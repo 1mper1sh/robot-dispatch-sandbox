@@ -1,0 +1,36 @@
+///|
+/// JSON isolates the rendering layer from MoonBit's internal runtime layout.
+#derive(FromJson)
+priv struct Request {
+  width : Int32
+  height : Int32
+  walls : Array[Int32]
+  starts : Array[Int32]
+  goals : Array[Int32]
+  mode : String
+}
+
+///|
+#export_name("solve")
+pub fn solve(input : String) -> String {
+  let invalid = "{\"status\":\"invalid\"}"
+  let request : Request = @json.from_json(@json.parse(input)) catch {
+    _ => return invalid
+  }
+  if request.starts.length() != request.goals.length() {
+    return invalid
+  }
+  let jobs : Array[@dispatch.Job] = []
+  for i, start in request.starts {
+    jobs.push({ start, goal: request.goals[i], })
+  }
+  let mode : @dispatch.Mode = match request.mode {
+    "independent" => Independent
+    "reserved" => Reserved
+    "joint" => Joint
+    _ => return invalid
+  }
+  @json.ToJson::to_json(
+    @dispatch.plan(request.width, request.height, request.walls, jobs, mode),
+  ).stringify()
+}

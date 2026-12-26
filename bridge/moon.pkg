@@ -1,0 +1,10 @@
+import {
+  "mr1244397437-cmyk/dispatch",
+  "moonbitlang/core/json",
+}
+
+pkgtype(kind: "foreign_library")
+
+options(
+  link: { "js": { "format": "esm" } },
+)
