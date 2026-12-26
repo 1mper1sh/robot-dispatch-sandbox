@@ -1,0 +1,10 @@
+/_build/
+/target/
+/.mooncakes/
+/.DS_Store
+/web/engine.js
+/dist/
+/scripts/
+/web/
+/.github/
+/bridge/
