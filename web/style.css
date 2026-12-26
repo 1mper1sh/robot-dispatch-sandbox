@@ -337,3 +337,50 @@ h2 span {
     font-size: 12px;
   }
 }
+
+#scenes {
+  display: flex;
+  gap: 2px;
+}
+#edit {
+  margin-left: auto;
+  border-color: var(--line);
+  color: #e2e9ed;
+}
+#edit[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+#tools:not([hidden]) {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+}
+#tools select {
+  font: 13px system-ui;
+}
+#tip {
+  font-size: 12px;
+  color: var(--dim);
+}
+canvas.editing {
+  cursor: crosshair;
+}
+@media (max-width: 500px) {
+  #scenes button,
+  #edit,
+  #reset {
+    font-size: 12px;
+    padding: 6px 5px;
+  }
+  #scenes {
+    gap: 0;
+  }
+  #tools select {
+    font-size: 12px;
+    padding: 4px;
+  }
+}

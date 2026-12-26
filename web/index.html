@@ -20,7 +20,20 @@
     </header>
     <main>
       <section class="workspace" aria-label="模拟区域">
-        <nav aria-label="地图场景" id="scenes"></nav>
+        <nav aria-label="地图场景">
+          <div id="scenes"></div>
+          <button id="edit" aria-pressed="false">编辑地图</button>
+          <button id="reset" disabled>还原</button>
+          <div id="tools" hidden>
+            <select id="tool" aria-label="编辑工具">
+              <option value="walls">增减货架</option>
+              <option value="starts">移动起点</option>
+              <option value="goals">移动终点</option>
+            </select>
+            <select id="target" aria-label="编辑哪台机器人" hidden></select>
+            <span id="tip" role="status"></span>
+          </div>
+        </nav>
         <div class="stage">
           <canvas aria-label="机器人位置、规划轨迹和冲突点"></canvas>
           <div id="message" role="status"></div>
