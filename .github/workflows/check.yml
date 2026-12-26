@@ -25,6 +25,7 @@ jobs:
           moon version --all
           moon check
           moon test
+          moon run examples/crossing
           moon check --target js
           moon test --target js
       - name: Verify compiled scenarios and package

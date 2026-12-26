@@ -1,0 +1,6 @@
+import {
+  "moonbitlang/core/json",
+  "mr1244397437-cmyk/dispatch",
+}
+
+pkgtype(kind: "executable")

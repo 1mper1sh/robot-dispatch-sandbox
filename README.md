@@ -1,2 +1,72 @@
-# robot-dispatch-sandbox
-用 MoonBit 实现的多机器人调度沙盘，演示路径冲突与协同避让。
+# Robot Dispatch Sandbox · 多机器人调度沙盘
+
+两台车在窄道里迎面相遇，谁先走？如果先给一台车定好最短路线，另一台车可能怎么等都过不去。把两台车放在一起规划，其中一台就能先拐进旁边的空位，让另一台通过。
+
+这个项目用 MoonBit 计算路线、检查冲突。网页把同一套代码编译成 JavaScript，逐步回放每台车的位置。改动货架、起点或终点，路线会重新计算。
+
+![四台机器人在仓库货架之间交错通行](https://raw.githubusercontent.com/mr1244397437-cmyk/robot-dispatch-sandbox/main/web/preview.png)
+
+## 打开沙盘
+
+登录 GitHub 后，打开 [最近一次成功的构建](https://github.com/mr1244397437-cmyk/robot-dispatch-sandbox/actions/workflows/check.yml?query=branch%3Amain+is%3Asuccess)，点进运行记录，在页面下方的 **Artifacts** 下载 `robot-dispatch`。解压后用浏览器打开 `robot-dispatch.html`，可以离线运行。
+
+| 场景 | 可以试什么 | 预设地图上的结果 |
+| --- | --- | --- |
+| 十字路口 | 用独立寻路走两步，再切到时空预约 | 两车第 2 步同时到达中心。预约后 2 号车多等 1 步，第 5 步全部到站 |
+| 窄道会车 | 先选时空预约，再选双车联合搜索。点「编辑地图」，在通道中央正下方加一格货架 | 按编号预约失败。联合搜索用 6 步通过。封住避让格后无解，点「还原」可复原 |
+| 仓储调度 | 切换独立寻路和时空预约，点右侧车号看单车路线 | 独立寻路有 2 次冲突。默认预约顺序用 13 步，冲突为 0 |
+
+彩色虚线框表示同色车辆的终点。时间轴从第 0 步开始计数，总步数取最后一台车到站的时刻。等待步数按所有车累加，到站后的停留不计入等待。
+
+## 从源码运行
+
+在装有 [MoonBit](https://www.moonbitlang.com/download/) 和 Node.js 24 的环境中执行以下命令。构建脚本使用 POSIX shell。
+
+```sh
+git clone https://github.com/mr1244397437-cmyk/robot-dispatch-sandbox.git
+cd robot-dispatch-sandbox
+moon run examples/crossing
+sh scripts/build.sh
+node scripts/offline.mjs
+```
+
+`moon run` 会打印十字路口两套轨迹和校验结果。最后两条命令生成 `dist/robot-dispatch.html`。开发网页时也可以在构建后运行 `python3 -m http.server 8000 --directory web`，访问 `http://localhost:8000`。
+
+## 在 MoonBit 中使用
+
+可运行的[命令行示例](https://github.com/mr1244397437-cmyk/robot-dispatch-sandbox/tree/main/examples/crossing)在 `moon.pkg` 中导入 `mr1244397437-cmyk/dispatch`，通过 `@dispatch` 调用库。下面两台车要在五格长的通道内交换位置，第 7 格是避让位。
+
+```moonbit
+let jobs : Array[@dispatch.Job] = [{ start: 0, goal: 4 }, { start: 4, goal: 0 }]
+let walls = [5, 6, 8, 9]
+let result = @dispatch.plan(5, 2, walls, jobs, @dispatch.Joint)
+let checked = @dispatch.audit(5, 2, walls, jobs, result.paths)
+```
+
+格子从左上角的 0 开始，编号为 `y * width + x`。宽高各为 1 到 256。车辆每步可上下左右走一格或原地等待，第一次到站后就停在该格。每辆车的起点必须不同。规划时只考虑格子占用和相向换位，车身尺寸、转向时间和加速度都在模型之外。
+
+- `plan(width, height, walls, jobs, mode, budget=50000)` 返回 `Plan`。`paths[i][0]` 是第 i 辆车的起点。短轨迹结束后按最后一个位置计算。`duration` 为总步数，`waits` 按输入顺序记录各车等待步数。预算限制每次搜索记录的状态数。
+- `audit(width, height, walls, jobs, paths)` 也能检查外部提供的路线。跳格、穿墙、起终点错误或到站后离开会返回 `None`。`Some([])` 表示轨迹合法且无冲突。每条冲突记录含时刻 `tick`、从 0 开始的车辆下标 `first` 和 `second`、位置 `cell` 和是否对穿 `swap`。对穿时 `cell` 是第一辆车这一步的落点。
+
+| 策略 | 处理方式 | 局限 |
+| --- | --- | --- |
+| `Independent` | 分别用 A* 求最短路，再校验全部轨迹 | 路线可能重叠或相向对穿 |
+| `Reserved` | 按输入顺序运行时空 A*，每次移动都查询前车轨迹和终点占用 | 成败受车辆顺序和前车选路影响 |
+| `Joint` | 对两台车的位置组合做广度优先搜索，每次同时推进一步 | 仅支持两台车。状态数最多随空格数的平方增长 |
+
+`ok` 和 `collision` 都带完整轨迹，后者供查看冲突。`priority` 表示既定预约下无法安排后车，换顺序仍可能成功。`impossible` 表示搜索已穷尽可行状态而未找到路线。`budget` 表示提前达到搜索上限，可行性待定。`invalid` 表示输入有误。能定位失败车辆时，`failed` 给出它在输入中的下标。
+
+## 验证
+
+```sh
+moon check
+moon test
+moon test --target js
+sh scripts/build.sh
+node scripts/check.mjs
+moon package --list
+```
+
+`planner_wbtest.mbt` 遍历 3×2 网格的全部 64 种障碍布局，组合不同的双车起点和不同的双车终点，共 6,240 个案例。联合搜索找到解时，完成时间至少等于两条独立最短路中较长的那条。时空预约成功时，联合搜索的完成时间应小于或等于预约方案。`scripts/check.mjs` 另用编译出的 JS 接口跑三张预设地图，四车仓库的 24 种优先顺序均能通过，用时 13 或 14 步。
+
+时空预约的思路参考 David Silver 的 [Cooperative Pathfinding](https://ocs.aaai.org/Papers/AIIDE/2005/AIIDE05-020.pdf)。代码采用 [MIT 许可](LICENSE)。
