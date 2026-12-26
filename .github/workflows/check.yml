@@ -1,0 +1,40 @@
+name: Verify sandbox
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Install MoonBit
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://cli.moonbitlang.com/install/unix.sh -o "$RUNNER_TEMP/install-moon.sh"
+          bash "$RUNNER_TEMP/install-moon.sh"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Check and test both targets
+        run: |
+          moon version --all
+          moon check
+          moon test
+          moon check --target js
+          moon test --target js
+      - name: Verify compiled scenarios and package
+        run: |
+          sh scripts/build.sh
+          node scripts/check.mjs
+          node scripts/offline.mjs
+          moon package --list
+      - uses: actions/upload-artifact@v4
+        with:
+          name: robot-dispatch
+          path: dist/robot-dispatch.html
+          if-no-files-found: error
