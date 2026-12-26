@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>多机器人调度沙盘 · Robot Dispatch</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="mark" aria-hidden="true"><i></i><i></i><i></i></div>
+      <h1>调度沙盘</h1>
+      <span class="wordmark">ROBOT DISPATCH</span>
+      <a
+        href="https://github.com/mr1244397437-cmyk/robot-dispatch-sandbox"
+        target="_blank"
+        rel="noreferrer"
+        >GitHub ↗</a
+      >
+    </header>
+    <main>
+      <section class="workspace" aria-label="模拟区域">
+        <nav aria-label="地图场景" id="scenes"></nav>
+        <div class="stage">
+          <canvas aria-label="机器人位置、规划轨迹和冲突点"></canvas>
+          <div id="message" role="status"></div>
+        </div>
+        <div class="playback">
+          <button id="back" aria-label="上一步">❮</button>
+          <button id="play" aria-label="播放">▶</button>
+          <button id="next" aria-label="下一步">❯</button>
+          <input id="time" type="range" aria-label="仿真时刻" value="0" min="0" step="1" />
+          <output id="tick"></output>
+          <select aria-label="播放速度" id="speed">
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+        </div>
+      </section>
+      <aside>
+        <section>
+          <h2>规划策略</h2>
+          <div id="strategies"></div>
+        </section>
+        <section>
+          <h2>模拟结果<span id="state"></span></h2>
+          <div class="stats">
+            <div>总步数<strong id="duration"></strong></div>
+            <div>等待步数<strong id="waits"></strong></div>
+            <div>冲突次数<strong id="count"></strong></div>
+          </div>
+        </section>
+        <section>
+          <h2>机器人<span id="fleetSize"></span></h2>
+          <div id="fleet"></div>
+        </section>
+      </aside>
+    </main>
+    <script type="module" src="app.mjs"></script>
+  </body>
+</html>
