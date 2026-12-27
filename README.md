@@ -40,10 +40,10 @@ node scripts/offline.mjs
 
 ## 在 MoonBit 中使用
 
-动态派车、CBS、改路回放和联合 A* 目前可从 GitHub 源码运行。下面的双车示例也可以用 [Mooncakes 发布版](https://mooncakes.io/docs/1mper1sh/dispatch) v0.1.0 运行。
+[Mooncakes 包](https://mooncakes.io/docs/1mper1sh/dispatch) 从 v0.2.0 起支持用 `dispatch_next` 处理封路和新订单，用 `Cbs` 规划多车路线，用 `trace` 查看每次改路的原因。原来使用 v0.1.0 的双车示例可以照常运行，`Joint` 现在使用联合 A*。
 
 ```sh
-moon add 1mper1sh/dispatch@0.1.0
+moon add 1mper1sh/dispatch@0.2.0
 ```
 
 可运行的[命令行示例](https://github.com/1mper1sh/robot-dispatch-sandbox/tree/main/examples/crossing)在 `moon.pkg` 中导入 `1mper1sh/dispatch`，通过 `@dispatch` 调用库。下面两台车要在五格长的通道内交换位置，第 7 格是避让位。
@@ -57,7 +57,7 @@ let checked = @dispatch.audit(5, 2, walls, jobs, result.paths)
 
 格子从左上角的 0 开始，编号为 `y * width + x`。宽高各为 1 到 256。车辆每步可上下左右走一格或原地等待，第一次到站后就停在该格。每辆车的起点必须不同。规划时只考虑格子占用和相向换位，车身尺寸、转向时间和加速度都在模型之外。
 
-- `plan(width, height, walls, jobs, mode, budget=50000)` 返回 `Plan`。`paths[i][0]` 是第 i 辆车的起点。短轨迹结束后按最后一个位置计算。`duration` 为总步数，`waits` 按输入顺序记录各车等待步数。`Cbs` 的初始寻路和全部重规划共用一份状态预算，其他策略每次搜索单独计数。
+- `plan(width, height, walls, jobs, mode, budget=50000, trace?)` 返回 `Plan`。`paths[i][0]` 是第 i 辆车的起点。短轨迹结束后按最后一个位置计算。`duration` 为总步数，`waits` 按输入顺序记录各车等待步数。`Cbs` 的初始寻路和全部重规划共用一份状态预算，其他策略每次搜索单独计数。
 - `dispatch_next(width, height, walls, jobs, order?, budget=50000)` 接收当前快照。把每辆车此刻的位置填入 `start`，原任务的终点填入 `goal`。只改地图时，直接返回重新规划的 `plan`。指定 `order=新终点` 时，逐台尝试 `start == goal` 的空闲车。每台候选车独享一次 CBS 搜索预算。对成功的方案，先比较全队完成时间，再比较接单车的到站时间，最后按车辆下标打破平局。`assigned` 是选中的下标，`bids` 记录各车的结果和相对用时。全部车辆忙碌时返回 `busy`，调用方可在下一次到站时重试。
 - `audit(width, height, walls, jobs, paths)` 也能检查外部提供的路线。跳格、穿墙、起终点错误或到站后离开会返回 `None`。`Some([])` 表示轨迹合法且无冲突。每条冲突记录含时刻 `tick`、从 0 开始的车辆下标 `first` 和 `second`、位置 `cell` 和是否对穿 `swap`。对穿时 `cell` 是第一辆车这一步的落点。
 
