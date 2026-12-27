@@ -16,6 +16,19 @@ for (const [scene, duration] of [[warehouse, 10], [crossing, 5], [bay, 6]]) {
   assert.equal(result.status, 'ok');
   assert.equal(result.duration, duration);
   assert.deepEqual(result.conflicts, []);
+  const changes = result.revisions;
+  assert.deepEqual(changes[0].before, run(scene, 'independent'));
+  for (const [index, { robot, before }] of changes.entries()) {
+    const after = changes[index + 1]?.before ?? result;
+    const { first, second, tick, swap } = before.conflicts[0];
+    assert.ok(robot === first || robot === second);
+    const at = (plan, t) => plan.paths[robot][t] ?? plan.paths[robot].at(-1);
+    assert.ok(at(before, tick) !== at(after, tick) ||
+      (swap && at(before, tick - 1) !== at(after, tick - 1)));
+    before.paths.forEach((path, i) => {
+      if (i !== robot) assert.deepEqual(after.paths[i], path);
+    });
+  }
 }
 assert.equal(run({...bay, walls: [...bay.walls, 12]}, 'cbs').status, 'impossible');
 assert.equal(JSON.parse(solve('bad input')).status, 'invalid');
@@ -97,4 +110,5 @@ for (const starts of placements) {
     verified++;
   }
 }
+assert.equal(verified, 288);
 console.log('CBS matches joint BFS on', verified, 'solvable three-car loop cases');

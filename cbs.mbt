@@ -22,6 +22,15 @@ fn Bans::blocks(
 }
 
 ///|
+/// A plan on the winning branch before rerouting the indicated robot.
+/// Its first conflict is the reason for this revision.
+#derive(ToJson)
+pub struct Revision {
+  robot : Int32
+  before : Plan
+}
+
+///|
 priv struct Branch {
   plan : Plan
   parent : Int32
@@ -112,7 +121,12 @@ fn reversed_in_corridor(board : Board, a : Job, b : Job) -> Bool {
 /// Each node contains shortest paths under its own restrictions, so its
 /// makespan bounds all descendants. Split the first conflict on both robots.
 /// The first collision-free node removed from the queue is therefore optimal.
-fn cbs(board : Board, jobs : Array[Job], budget : Int32) -> Plan {
+fn cbs(
+  board : Board,
+  jobs : Array[Job],
+  budget : Int32,
+  trace : Array[Revision]?,
+) -> Plan {
   let goals : Map[Int32, Bool] = Map([])
   for i, job in jobs {
     if goals.contains(job.goal) {
@@ -146,6 +160,15 @@ fn cbs(board : Board, jobs : Array[Job], budget : Int32) -> Plan {
     let index = -key
     let current = tree[index].plan
     if current.conflicts.is_empty() {
+      if trace is Some(steps) {
+        let mut branch = tree[index]
+        while branch.parent >= 0 {
+          let parent = tree[branch.parent]
+          steps.push({ robot: branch.robot, before: parent.plan, })
+          branch = parent
+        }
+        steps.rev_in_place()
+      }
       return current
     }
     let clash = current.conflicts[0]

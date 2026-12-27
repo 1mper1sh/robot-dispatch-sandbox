@@ -38,6 +38,20 @@
           <canvas aria-label="机器人位置、规划轨迹和冲突点"></canvas>
           <div id="message" role="status"></div>
         </div>
+        <section id="review" aria-label="CBS 改路过程" hidden>
+          <div class="revision-info" aria-live="polite">
+            <strong id="revisionTitle"></strong>
+            <span id="reason"></span>
+          </div>
+          <button id="inspect">查看改路过程</button>
+          <div id="steps" hidden>
+            <button id="previousChange" aria-label="上一次改路">❮</button>
+            <button id="before" aria-pressed="true">改路前</button>
+            <button id="after" aria-pressed="false">改路后</button>
+            <button id="nextChange" aria-label="下一次改路">❯</button>
+            <button id="finish">最终方案</button>
+          </div>
+        </section>
         <div class="playback">
           <button id="back" aria-label="上一步">❮</button>
           <button id="play" aria-label="播放">▶</button>

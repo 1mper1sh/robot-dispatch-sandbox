@@ -35,7 +35,11 @@ pub fn plan(
   jobs : Array[Job],
   mode : Mode,
   budget~ : Int32 = 50000,
+  trace? : Array[Revision],
 ) -> Plan {
+  if trace is Some(steps) {
+    steps.clear()
+  }
   guard make_board(width, height, walls) is Some(board) else {
     return failure("invalid", None)
   }
@@ -52,7 +56,7 @@ pub fn plan(
     occupied[job.start] = true
   }
   if mode == Cbs {
-    return cbs(board, jobs, budget)
+    return cbs(board, jobs, budget, trace)
   }
   let paths = []
   if mode == Joint {

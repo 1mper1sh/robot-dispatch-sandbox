@@ -8,6 +8,7 @@ const modes = [
   ['independent', '独立寻路', '各走最短路，检查途中冲突'],
   ['reserved', '时空预约', '按编号规划，后车避让前车'],
   ['joint', '双车联合搜索', '同时决策，寻找最快完成方案'],
+  ['cbs', 'CBS 冲突搜索', '逐个处理冲突，让全队尽早到站'],
 ];
 const statuses = {
   ok: ['无冲突', ''],
@@ -28,6 +29,8 @@ function button(parent, label, action, className = '') {
   return element;
 }
 
+let solution;
+let changeIndex = -1;
 let sceneIndex = 0;
 let editing = false;
 function selectScene(index) {
@@ -73,6 +76,7 @@ function setEditing(active) {
   byId('edit').textContent = active ? '完成编辑' : '编辑地图';
   canvas.classList.toggle('editing', active);
   if (active) {
+    if (changeIndex >= 0) showSolution();
     showTool();
     seek(0);
   }
@@ -120,15 +124,59 @@ canvas.onclick = (event) => {
 };
 
 function compute() {
-  pause();
-  time = 0;
-  plan = JSON.parse(solve(JSON.stringify(board)));
+  solution = JSON.parse(solve(JSON.stringify(board)));
   modeButtons.forEach((el, i) => {
     const [mode, , detail] = modes[i];
     el.disabled = mode === 'joint' && board.starts.length !== 2;
     el.setAttribute('aria-pressed', board.mode === mode);
     el.querySelector('small').textContent = el.disabled ? '仅适用于两台机器人' : detail;
   });
+  showSolution();
+}
+
+function showSolution() {
+  changeIndex = -1;
+  const changes = solution.revisions ?? [];
+  byId('review').hidden = !changes.length;
+  byId('steps').hidden = true;
+  byId('inspect').hidden = false;
+  if (changes.length) {
+    byId('revisionTitle').textContent = `最终方案 · ${changes.length} 次改路`;
+    byId('reason').textContent = `初始 ${changes[0].before.conflicts.length} 处冲突，全部解决`;
+  }
+  showPlan(solution, 0);
+}
+
+function inspectChange(index, after = false) {
+  setEditing(false);
+  const changes = solution.revisions;
+  const { robot, before } = changes[index];
+  const updated = changes[index + 1]?.before ?? solution;
+  const { tick, first, second, swap } = before.conflicts[0];
+  changeIndex = index;
+  focus = null;
+  byId('inspect').hidden = true;
+  byId('steps').hidden = false;
+  byId('previousChange').disabled = index === 0;
+  byId('nextChange').disabled = index === changes.length - 1;
+  byId('before').setAttribute('aria-pressed', !after);
+  byId('after').setAttribute('aria-pressed', after);
+  byId('revisionTitle').textContent = `改路 ${index + 1} / ${changes.length} · ${robot + 1} 号车调整路线`;
+  byId('reason').textContent = `第 ${tick} 步，${first + 1} 号与 ${second + 1} 号${swap ? '相向换位' : '同格'} · 冲突 ${before.conflicts.length} → ${updated.conflicts.length}`;
+  showPlan(after ? updated : before, tick);
+}
+
+byId('inspect').onclick = () => inspectChange(0);
+byId('previousChange').onclick = () => inspectChange(changeIndex - 1);
+byId('nextChange').onclick = () => inspectChange(changeIndex + 1);
+byId('before').onclick = () => inspectChange(changeIndex);
+byId('after').onclick = () => inspectChange(changeIndex, true);
+byId('finish').onclick = showSolution;
+
+function showPlan(selected, tick) {
+  pause();
+  plan = selected;
+  time = Math.min(tick, plan.duration);
   byId('state').textContent = statuses[plan.status][0];
   byId('state').style.color = plan.status === 'ok' ? 'var(--accent)' : '#ff8986';
   byId('time').max = plan.duration;
@@ -148,11 +196,18 @@ function render() {
   const clash = plan.conflicts.find((c) => c.tick >= tick) ?? plan.conflicts.at(-1);
   const hint =
     plan.status === 'priority' && board.starts.length > 2
-      ? '当前顺序无法通过，试试打开一条通道'
+      ? '当前顺序无法通过，试试 CBS 冲突搜索'
       : statuses[plan.status][1];
-  const message = clash
-    ? `第 ${clash.tick} 步 · ${clash.first + 1} 号与 ${clash.second + 1} 号${clash.swap ? '相向对穿' : '占用同一格'}`
-    : hint;
+  let message = hint;
+  if (clash) {
+    message = `第 ${clash.tick} 步 · ${clash.first + 1} 号与 ${clash.second + 1} 号${clash.swap ? '相向对穿' : '占用同一格'}`;
+  }
+  if (changeIndex >= 0) {
+    const { before, robot } = solution.revisions[changeIndex];
+    if (plan !== before && tick === before.conflicts[0].tick) {
+      message = `第 ${tick} 步 · ${robot + 1} 号车已避开这次冲突`;
+    }
+  }
   if (byId('message').textContent !== message) byId('message').textContent = message;
   for (const [i, unit] of Array.from(byId('fleet').children).entries()) {
     unit.setAttribute('aria-pressed', i === focus);

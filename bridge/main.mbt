@@ -31,7 +31,18 @@ pub fn solve(input : String) -> String {
     "cbs" => Cbs
     _ => return invalid
   }
-  @json.ToJson::to_json(
-    @dispatch.plan(request.width, request.height, request.walls, jobs, mode),
-  ).stringify()
+  let trace = []
+  let plan = @dispatch.plan(
+    request.width,
+    request.height,
+    request.walls,
+    jobs,
+    mode,
+    trace~,
+  )
+  let output = @json.ToJson::to_json(plan)
+  if !trace.is_empty() && output is Object(fields) {
+    fields["revisions"] = @json.ToJson::to_json(trace)
+  }
+  output.stringify()
 }
