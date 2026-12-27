@@ -60,16 +60,16 @@ pub fn plan(
       paths.push(path)
     }
   } else {
+    let reserved = Reservations::new()
     for i, job in jobs {
-      let prior = if mode == Independent { [] } else { paths }
-      if job.start == job.goal && prior.any(p => p.contains(job.goal)) {
-        return failure("priority", Some(i))
-      }
-      let (status, path) = search(board, job, prior, budget)
+      let (status, path) = search(board, job, reserved, budget)
       if status != "ok" {
         return failure(status, Some(i))
       }
       paths.push(path)
+      if mode == Reserved && i + 1 < jobs.length() {
+        reserved.add(path)
+      }
     }
   }
   let mut duration = 0
