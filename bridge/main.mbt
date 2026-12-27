@@ -8,6 +8,7 @@ priv struct Request {
   starts : Array[Int32]
   goals : Array[Int32]
   mode : String
+  order : Int32?
 }
 
 ///|
@@ -23,6 +24,16 @@ pub fn solve(input : String) -> String {
   let jobs : Array[@dispatch.Job] = []
   for i, start in request.starts {
     jobs.push({ start, goal: request.goals[i], })
+  }
+  if request.mode == "dispatch" {
+    let result = @dispatch.dispatch_next(
+      request.width,
+      request.height,
+      request.walls,
+      jobs,
+      order?=request.order,
+    )
+    return @json.ToJson::to_json(result).stringify()
   }
   let mode : @dispatch.Mode = match request.mode {
     "independent" => Independent
