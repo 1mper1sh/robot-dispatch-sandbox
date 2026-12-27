@@ -28,6 +28,7 @@ pub fn solve(input : String) -> String {
     "independent" => Independent
     "reserved" => Reserved
     "joint" => Joint
+    "cbs" => Cbs
     _ => return invalid
   }
   @json.ToJson::to_json(

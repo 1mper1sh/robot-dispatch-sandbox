@@ -18,7 +18,7 @@ test "reject malformed jobs and keep parked vehicles stationary" {
 // Every 3×2 wall layout and every ordered pair of distinct starts and goals.
 // A valid prioritized solution bounds joint A* from above. The longest
 // independent shortest path bounds it from below, even when there is a clash.
-test "cross-check both cooperative planners on 6240 tiny instances" {
+test "cross-check cooperative planners on 6240 tiny instances" {
   let mut count = 0
   for mask in 0..<64 {
     let walls = []
@@ -47,6 +47,14 @@ test "cross-check both cooperative planners on 6240 tiny instances" {
           jobs[0],
           jobs[1],
         )
+        if optimum >= 0 {
+          let cooperative = plan(3, 2, walls, jobs, Cbs)
+          assert_eq(cooperative.status, "ok")
+          assert_eq(cooperative.duration, optimum)
+          assert_true(
+            audit(3, 2, walls, jobs, cooperative.paths).unwrap().is_empty(),
+          )
+        }
         if optimum < 0 {
           assert_eq(joint.status, "impossible")
         } else {
@@ -117,4 +125,25 @@ test "joint search reaches opposite corners within the default budget" {
   assert_eq(result.status, "ok")
   assert_eq(result.duration, 126)
   assert_true(result.conflicts.is_empty())
+}
+
+///|
+test "CBS handles swap bans, fixed robots, impossible parking and bounded search" {
+  let swap : Array[Job] = [{ start: 0, goal: 1, }, { start: 1, goal: 0, }]
+  let around = plan(2, 2, [], swap, Cbs)
+  assert_eq(around.duration, 3)
+  assert_eq(around.status, "ok")
+  assert_eq(plan(2, 2, [], swap, Cbs, budget=8).status, "budget")
+  assert_eq(plan(2, 1, [], swap, Cbs).status, "impossible")
+  let parked : Array[Job] = [{ start: 0, goal: 2, }, { start: 1, goal: 1, }]
+  assert_eq(plan(3, 2, [], parked, Cbs).duration, 4)
+  assert_eq(
+    plan(3, 1, [], [{ start: 0, goal: 1, }, { start: 2, goal: 1, }], Cbs).status,
+    "impossible",
+  )
+  // The first robot must delay parking until the second has passed its goal.
+  let crossing : Array[Job] = [{ start: 1, goal: 4, }, { start: 3, goal: 5, }]
+  let result = plan(3, 2, [0, 2], crossing, Cbs)
+  assert_eq(result.duration, 2)
+  assert_eq(result.paths[0], [1, 1, 4])
 }

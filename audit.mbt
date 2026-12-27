@@ -50,10 +50,19 @@ pub fn audit(
     }
     duration = duration.max(path.length())
   }
+  Some(collisions(board, paths, duration))
+}
+
+///|
+fn collisions(
+  board : Board,
+  paths : Array[Array[Int32]],
+  duration : Int32,
+) -> Array[Conflict] {
   let result = []
   let count = paths.length()
   if count == 1 {
-    return Some(result)
+    return result
   }
   // Each cell owns a linked list of arriving robots, sorted by input index.
   // Removing each robot as it is checked clears every list for the next tick.
@@ -88,7 +97,7 @@ pub fn audit(
       }
     }
   }
-  Some(result)
+  result
 }
 
 ///|

@@ -11,6 +11,13 @@ assert.equal(run(bay).duration, 6);
 assert.equal(run({...bay, walls: [...bay.walls, 12]}).status, 'impossible');
 assert.equal(run(warehouse, 'independent').conflicts.length, 2);
 assert.equal(run(warehouse, 'joint').status, 'invalid');
+for (const [scene, duration] of [[warehouse, 10], [crossing, 5], [bay, 6]]) {
+  const result = run(scene, 'cbs');
+  assert.equal(result.status, 'ok');
+  assert.equal(result.duration, duration);
+  assert.deepEqual(result.conflicts, []);
+}
+assert.equal(run({...bay, walls: [...bay.walls, 12]}, 'cbs').status, 'impossible');
 assert.equal(JSON.parse(solve('bad input')).status, 'invalid');
 
 function* permutations(indices) {
@@ -55,3 +62,39 @@ assert.deepEqual(lanes.conflicts, []);
 assert.deepEqual(lanes.paths, starts.map(start =>
   Array.from({ length: width }, (_, step) => start + step)
 ));
+
+// Independent oracle for three labelled cars on a 2×2 loop. Enumerate the
+// complete joint state graph, including rotations and permanently parked cars.
+const placements = [...permutations([0, 1, 2, 3])].map(order => order.slice(0, 3));
+function loopOptimum(starts, goals) {
+  const queue = [{ cells: starts, tick: 0 }];
+  const seen = new Set([starts.join()]);
+  for (const { cells, tick } of queue) {
+    if (cells.every((cell, i) => cell === goals[i])) return tick;
+    for (const next of placements) {
+      if (seen.has(next.join())) continue;
+      const legal = cells.every((cell, i) => {
+        if (cell === next[i]) return true;
+        if (cell === goals[i] || (cell ^ next[i]) === 3) return false;
+        return !cells.some((other, j) => other === next[i] && next[j] === cell);
+      });
+      if (legal) {
+        seen.add(next.join());
+        queue.push({ cells: next, tick: tick + 1 });
+      }
+    }
+  }
+  return null;
+}
+let verified = 0;
+for (const starts of placements) {
+  for (const goals of placements) {
+    const optimal = loopOptimum(starts, goals);
+    if (optimal === null) continue;
+    const plan = run({ width: 2, height: 2, walls: [], starts, goals, mode: 'cbs' });
+    assert.equal(plan.status, 'ok');
+    assert.equal(plan.duration, optimal);
+    verified++;
+  }
+}
+console.log('CBS matches joint BFS on', verified, 'solvable three-car loop cases');

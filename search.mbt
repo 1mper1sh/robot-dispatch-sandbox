@@ -54,18 +54,44 @@ fn Reservations::blocks(
 }
 
 ///|
-/// Space-time A*. At the last reservation tick all scheduled robots are parked.
-/// Later visits to the same cell cannot improve the earliest arrival there.
+priv struct SearchBudget {
+  mut remaining : Int32
+}
+
+///|
 fn search(
   board : Board,
   job : Job,
   reserved : Reservations,
   budget : Int32,
 ) -> (String, Array[Int32]) {
+  find_path(board, job, reserved, { remaining: budget, })
+}
+
+///|
+/// After the last reservation or CBS restriction, later visits to the same
+/// cell cannot improve its earliest arrival. CBS shares one budget across calls.
+fn find_path(
+  board : Board,
+  job : Job,
+  reserved : Reservations,
+  budget : SearchBudget,
+  bans? : Bans,
+) -> (String, Array[Int32]) {
   if job.start == job.goal && !reserved.can_park(job.goal, 0) {
     return ("priority", [])
   }
-  let horizon = reserved.horizon
+  if job.start == job.goal && bans is Some(rules) && rules.last_goal >= 0 {
+    return ("impossible", [])
+  }
+  if budget.remaining == 0 {
+    return ("budget", [])
+  }
+  budget.remaining -= 1
+  let horizon = match bans {
+    Some(rules) => reserved.horizon.max(rules.horizon)
+    None => reserved.horizon
+  }
   let initial = (job.start, 0)
   let reached : Map[(Int32, Int32), (Int32, (Int32, Int32))] = Map([])
   reached[initial] = (0, initial)
@@ -100,8 +126,14 @@ fn search(
         ) {
         continue
       }
-      if previous is None && reached.length() >= budget {
-        return ("budget", [])
+      if bans is Some(rules) && rules.blocks(cell, next, tick, job.goal) {
+        continue
+      }
+      if previous is None {
+        if budget.remaining == 0 {
+          return ("budget", [])
+        }
+        budget.remaining -= 1
       }
       reached[target] = (tick, key)
       queue.push((-(tick + board.distance(next, job.goal)), tick, next))

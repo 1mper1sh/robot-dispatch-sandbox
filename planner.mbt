@@ -1,10 +1,11 @@
 ///|
-/// Independent shortest paths, prioritized reservations, or exact two-agent A*.
+/// Independent paths, prioritized reservations, joint A* or conflict-based search.
 #derive(Eq)
 pub(all) enum Mode {
   Independent
   Reserved
   Joint
+  Cbs
 }
 
 ///|
@@ -26,7 +27,7 @@ fn failure(status : String, failed : Int32?) -> Plan {
 }
 
 ///|
-/// Plan jobs in input order. The node limit applies separately to each search.
+/// Paths follow job order. CBS shares the node limit across all low-level searches.
 pub fn plan(
   width : Int32,
   height : Int32,
@@ -50,6 +51,9 @@ pub fn plan(
     }
     occupied[job.start] = true
   }
+  if mode == Cbs {
+    return cbs(board, jobs, budget)
+  }
   let paths = []
   if mode == Joint {
     let (status, pair) = pair_search(board, jobs[0], jobs[1], budget)
@@ -72,6 +76,15 @@ pub fn plan(
       }
     }
   }
+  summarize(board, jobs, paths)
+}
+
+///|
+fn summarize(
+  board : Board,
+  jobs : Array[Job],
+  paths : Array[Array[Int32]],
+) -> Plan {
   let mut duration = 0
   let waits = []
   for i, path in paths {
@@ -84,7 +97,7 @@ pub fn plan(
     waits.push(count)
     duration = duration.max(path.length() - 1)
   }
-  let conflicts = audit(width, height, walls, jobs, paths).unwrap()
+  let conflicts = collisions(board, paths, duration + 1)
   let status = if conflicts.is_empty() { "ok" } else { "collision" }
   { status, paths, conflicts, duration, waits, failed: None, }
 }
