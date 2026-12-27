@@ -4,11 +4,11 @@
 
 这个项目用 MoonBit 计算路线、检查冲突。网页把同一套代码编译成 JavaScript，逐步回放每台车的位置。改动货架、起点或终点，路线会重新计算。
 
-![四台机器人在仓库货架之间交错通行](https://raw.githubusercontent.com/mr1244397437-cmyk/robot-dispatch-sandbox/main/web/preview.png)
+![四台机器人在仓库货架之间交错通行](https://raw.githubusercontent.com/1mper1sh/robot-dispatch-sandbox/main/web/preview.png)
 
 ## 打开沙盘
 
-登录 GitHub 后，打开 [最近一次成功的构建](https://github.com/mr1244397437-cmyk/robot-dispatch-sandbox/actions/workflows/check.yml?query=branch%3Amain+is%3Asuccess)，点进运行记录，在页面下方的 **Artifacts** 下载 `robot-dispatch`。解压后用浏览器打开 `robot-dispatch.html`，可以离线运行。
+登录 GitHub 后，打开 [最近一次成功的构建](https://github.com/1mper1sh/robot-dispatch-sandbox/actions/workflows/check.yml?query=branch%3Amain+is%3Asuccess)，点进运行记录，在页面下方的 **Artifacts** 下载 `robot-dispatch`。解压后用浏览器打开 `robot-dispatch.html`，可以离线运行。
 
 | 场景 | 可以试什么 | 预设地图上的结果 |
 | --- | --- | --- |
@@ -23,7 +23,7 @@
 在装有 [MoonBit](https://www.moonbitlang.com/download/) 和 Node.js 24 的环境中执行以下命令。构建脚本使用 POSIX shell。
 
 ```sh
-git clone https://github.com/mr1244397437-cmyk/robot-dispatch-sandbox.git
+git clone https://github.com/1mper1sh/robot-dispatch-sandbox.git
 cd robot-dispatch-sandbox
 moon run examples/crossing
 sh scripts/build.sh
@@ -34,7 +34,7 @@ node scripts/offline.mjs
 
 ## 在 MoonBit 中使用
 
-可运行的[命令行示例](https://github.com/mr1244397437-cmyk/robot-dispatch-sandbox/tree/main/examples/crossing)在 `moon.pkg` 中导入 `mr1244397437-cmyk/dispatch`，通过 `@dispatch` 调用库。下面两台车要在五格长的通道内交换位置，第 7 格是避让位。
+可运行的[命令行示例](https://github.com/1mper1sh/robot-dispatch-sandbox/tree/main/examples/crossing)在 `moon.pkg` 中导入 `mr1244397437-cmyk/dispatch`，通过 `@dispatch` 调用库。下面两台车要在五格长的通道内交换位置，第 7 格是避让位。
 
 ```moonbit
 let jobs : Array[@dispatch.Job] = [{ start: 0, goal: 4 }, { start: 4, goal: 0 }]

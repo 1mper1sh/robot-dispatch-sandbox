@@ -4,7 +4,7 @@ version = "0.1.0"
 
 readme = "README.md"
 
-repository = "https://github.com/mr1244397437-cmyk/robot-dispatch-sandbox"
+repository = "https://github.com/1mper1sh/robot-dispatch-sandbox"
 
 license = "MIT"
 
