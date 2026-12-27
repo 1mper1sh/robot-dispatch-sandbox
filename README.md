@@ -34,7 +34,13 @@ node scripts/offline.mjs
 
 ## 在 MoonBit 中使用
 
-可运行的[命令行示例](https://github.com/1mper1sh/robot-dispatch-sandbox/tree/main/examples/crossing)在 `moon.pkg` 中导入 `mr1244397437-cmyk/dispatch`，通过 `@dispatch` 调用库。下面两台车要在五格长的通道内交换位置，第 7 格是避让位。
+在你的 MoonBit 项目目录里安装 [Mooncakes 发布版](https://mooncakes.io/docs/1mper1sh/dispatch)。
+
+```sh
+moon add 1mper1sh/dispatch@0.1.0
+```
+
+可运行的[命令行示例](https://github.com/1mper1sh/robot-dispatch-sandbox/tree/main/examples/crossing)在 `moon.pkg` 中导入 `1mper1sh/dispatch`，通过 `@dispatch` 调用库。下面两台车要在五格长的通道内交换位置，第 7 格是避让位。
 
 ```moonbit
 let jobs : Array[@dispatch.Job] = [{ start: 0, goal: 4 }, { start: 4, goal: 0 }]

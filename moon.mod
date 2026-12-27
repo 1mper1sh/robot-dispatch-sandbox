@@ -1,4 +1,4 @@
-name = "mr1244397437-cmyk/dispatch"
+name = "1mper1sh/dispatch"
 
 version = "0.1.0"
 

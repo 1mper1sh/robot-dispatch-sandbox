@@ -1,6 +1,6 @@
 import {
   "moonbitlang/core/json",
-  "mr1244397437-cmyk/dispatch",
+  "1mper1sh/dispatch",
 }
 
 pkgtype(kind: "executable")
