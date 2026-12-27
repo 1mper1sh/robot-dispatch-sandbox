@@ -1,4 +1,5 @@
 import { solve } from './engine.js';
+import { createShift, demoShift, applyEvent, atTick } from './live.mjs';
 import { scenes } from './scenes.mjs';
 import { colors, draw, layout } from './map.mjs';
 
@@ -31,9 +32,128 @@ function button(parent, label, action, className = '') {
 
 let solution;
 let changeIndex = -1;
+let shift = null;
+let liveTool = null;
+
+function setLive(active) {
+  shift = active ? createShift(scenes[0], solve) : null;
+  byId('live').setAttribute('aria-pressed', active);
+  byId('liveTools').hidden = byId('dispatch').hidden = !active;
+  byId('staticModes').hidden = byId('staticStats').hidden = byId('edit').hidden = active;
+  byId('reset').textContent = active ? '清空事件' : '还原';
+  selectTool(null);
+}
+
+function selectTool(tool) {
+  liveTool = tool;
+  for (const name of ['road', 'order']) byId(name).setAttribute('aria-pressed', name === tool);
+  canvas.classList.toggle('editing', Boolean(tool));
+  const tips = {
+    road: '点空地封路，点橙色路障解封',
+    order: '点选新终点，忙时将快进至首辆车空闲',
+  };
+  byId('liveTip').textContent = tips[tool] ?? '选择工具可暂停并调度';
+}
+
+function describe(entry) {
+  if (entry.kind === 'start') return '四车出发';
+  const column = String.fromCharCode(65 + entry.cell % entry.board.width);
+  const address = `${column}${1 + Math.floor(entry.cell / entry.board.width)}`;
+  if (entry.kind === 'order') return `${entry.assigned + 1} 号车接单 → ${address}`;
+  return `${address} ${entry.kind === 'close' ? '临时封路' : '恢复通行'}`;
+}
+
+function showShift(tick) {
+  pause();
+  selectTool(null);
+  focus = null;
+  byId('review').hidden = true;
+  byId('events').replaceChildren();
+  byId('undo').disabled = byId('reset').disabled = shift.length === 1;
+  for (const entry of shift) {
+    const item = button('events', '', () => seek(entry.tick), 'event');
+    const step = document.createElement('span');
+    step.textContent = `第 ${entry.tick} 步`;
+    const detail = document.createElement('small');
+    const deferred = entry.tick > entry.requested ? `第 ${entry.requested} 步下单 · ` : '';
+    detail.textContent = `${deferred}预计第 ${entry.finish} 步完成`;
+    item.append(step, describe(entry), detail);
+    if (entry === shift.at(-1)) byId('events').scrollTop = byId('events').scrollHeight;
+  }
+  byId('time').max = shift.at(-1).finish;
+  showBids(atTick(shift, tick));
+  seek(tick);
+}
+
+function showBids(entry) {
+  const items = byId('events').children;
+  for (const [i, event] of shift.entries()) {
+    items[i].setAttribute('aria-pressed', entry === event);
+  }
+  byId('bids').hidden = !entry.bids.length;
+  byId('offers').replaceChildren();
+  for (const bid of entry.bids) {
+    const row = document.createElement('div');
+    const value = document.createElement('strong');
+    const picked = bid.robot === entry.assigned;
+    row.classList.toggle('picked', picked);
+    const result = bid.status === 'budget' ? '搜索达上限' : '无可行路线';
+    value.textContent = bid.status === 'ok' ? `第 ${entry.tick + bid.duration} 步` : result;
+    row.append(`${bid.robot + 1} 号车${picked ? ' · 已派单' : ''}`, value);
+    byId('offers').append(row);
+  }
+}
+
+byId('live').onclick = () => {
+  if (shift) return;
+  selectScene(0);
+  setLive(true);
+  sceneButtons[0].setAttribute('aria-pressed', false);
+  showShift(0);
+};
+byId('demo').onclick = () => {
+  shift = demoShift(scenes[0], solve);
+  showShift(0);
+  byId('play').click();
+};
+byId('undo').onclick = () => {
+  const event = shift.pop();
+  showShift(Math.min(event.tick, shift.at(-1).finish));
+};
+for (const tool of ['road', 'order']) {
+  byId(tool).onclick = () => {
+    seek(Math.floor(time));
+    selectTool(liveTool === tool ? null : tool);
+  };
+}
+
+function dispatchAt(cell) {
+  if (!liveTool) return;
+  const error = applyEvent(shift, Math.floor(time), liveTool, cell, solve);
+  if (error) {
+    byId('liveTip').textContent = error;
+    return;
+  }
+  showShift(shift.at(-1).tick);
+}
+
+function finishTick() {
+  return shift ? shift.at(-1).finish : plan.duration;
+}
+
+function drawFrame() {
+  if (shift) {
+    const current = atTick(shift, time);
+    draw(canvas, current.board, current.plan, time - current.tick, focus);
+  } else {
+    draw(canvas, board, plan, time, focus);
+  }
+}
+
 let sceneIndex = 0;
 let editing = false;
 function selectScene(index) {
+  setLive(false);
   sceneIndex = index;
   setEditing(false);
   byId('reset').disabled = true;
@@ -85,6 +205,11 @@ function setEditing(active) {
 byId('edit').onclick = () => setEditing(!editing);
 byId('tool').onchange = byId('target').onchange = showTool;
 byId('reset').onclick = () => {
+  if (shift) {
+    shift = createShift(scenes[0], solve);
+    showShift(0);
+    return;
+  }
   const mode = board.mode;
   board = structuredClone(scenes[sceneIndex]);
   board.mode = mode;
@@ -93,12 +218,13 @@ byId('reset').onclick = () => {
   compute();
 };
 canvas.onclick = (event) => {
-  if (!editing) return;
-  const { size, left, top } = layout(canvas, board);
+  if (!editing && !shift) return;
+  const { size, left, top } = layout(canvas, shift?.at(-1).board ?? board);
   const x = Math.floor((event.offsetX - left) / size);
   const y = Math.floor((event.offsetY - top) / size);
   if (x < 0 || x >= board.width || y < 0 || y >= board.height) return;
   const cell = x + y * board.width;
+  if (shift) return dispatchAt(cell);
   const tool = byId('tool').value;
   const tip = byId('tip');
   if (tool === 'walls') {
@@ -189,16 +315,23 @@ function showPlan(selected, tick) {
 
 function render() {
   const tick = Math.floor(time);
+  const entry = shift && atTick(shift, tick);
+  const offset = entry?.tick ?? 0;
+  if (entry) {
+    if (entry.plan !== plan) showBids(entry);
+    plan = entry.plan;
+  }
   byId('time').value = tick;
-  byId('tick').textContent = `${tick} / ${plan.duration}`;
+  byId('tick').textContent = `${tick} / ${finishTick()}`;
   byId('back').disabled = time <= 0;
-  byId('next').disabled = time >= plan.duration;
+  byId('next').disabled = time >= finishTick();
   const clash = plan.conflicts.find((c) => c.tick >= tick) ?? plan.conflicts.at(-1);
   const hint =
     plan.status === 'priority' && board.starts.length > 2
       ? '当前顺序无法通过，试试 CBS 冲突搜索'
       : statuses[plan.status][1];
-  let message = hint;
+  let message = entry ? `${describe(entry)} · 预计第 ${entry.finish} 步完成` : hint;
+  if (entry && tick === finishTick()) message = '全队已到站 · 可继续追加订单';
   if (clash) {
     message = `第 ${clash.tick} 步 · ${clash.first + 1} 号与 ${clash.second + 1} 号${clash.swap ? '相向对穿' : '占用同一格'}`;
   }
@@ -214,14 +347,14 @@ function render() {
     const path = plan.paths[i];
     let text = '未规划';
     if (path) {
-      const arrival = path.indexOf(board.goals[i]);
+      const arrival = offset + path.indexOf((entry?.board ?? board).goals[i]);
       if (tick >= arrival) text = '已到达';
-      else if (path[tick] === path[tick + 1]) text = '等待避让';
+      else if (path[tick - offset] === path[tick - offset + 1]) text = '等待避让';
       else text = `第 ${arrival} 步到达`;
     }
     unit.querySelector('span').textContent = text;
   }
-  draw(canvas, board, plan, time, focus);
+  drawFrame();
 }
 
 function pause() {
@@ -233,7 +366,7 @@ function pause() {
 
 function seek(tick) {
   pause();
-  time = Math.min(plan.duration, Math.max(0, tick));
+  time = Math.min(finishTick(), Math.max(0, tick));
   render();
 }
 
@@ -241,18 +374,19 @@ function advance(now) {
   const elapsed = Math.max(0, Math.min(now - lastFrame, 120));
   lastFrame = now;
   const nextTime = time + (elapsed * Number(byId('speed').value)) / 650;
-  if (nextTime >= plan.duration) return seek(plan.duration);
+  if (nextTime >= finishTick()) return seek(finishTick());
   const tick = Math.floor(time);
   time = nextTime;
   if (tick !== Math.floor(time)) render();
-  else draw(canvas, board, plan, time, focus);
+  else drawFrame();
   animation = requestAnimationFrame(advance);
 }
 
 byId('play').onclick = () => {
   if (animation !== null) return pause();
   setEditing(false);
-  if (time >= plan.duration) seek(0);
+  if (shift) selectTool(null);
+  if (time >= finishTick()) seek(0);
   byId('play').textContent = 'Ⅱ';
   byId('play').setAttribute('aria-label', '暂停');
   lastFrame = performance.now();

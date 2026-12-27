@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { solve } from '../web/engine.js';
+import { createShift, demoShift, applyEvent, positions, atTick } from '../web/live.mjs';
 import { scenes } from '../web/scenes.mjs';
 
 const run = (scene, mode = scene.mode) => JSON.parse(solve(JSON.stringify({...scene, mode})));
@@ -112,3 +113,45 @@ for (const starts of placements) {
 }
 assert.equal(verified, 288);
 console.log('CBS matches joint BFS on', verified, 'solvable three-car loop cases');
+
+// Replay only committed prefixes. Replanning must never move a robot at the
+// event boundary or change a wall on an earlier frame.
+const shift = demoShift(warehouse, solve);
+assert.deepEqual(shift.map(e => e.finish), [10, 14, 14]);
+assert.equal(shift[2].assigned, 3);
+assert.deepEqual(shift[2].bids.map(b => [b.robot, b.duration]), [[1, 10], [3, 4]]);
+for (const [i, entry] of shift.entries()) {
+  if (i) assert.deepEqual(entry.board.starts, positions(shift[i - 1], entry.tick));
+  assert.equal(entry.plan.status, 'ok');
+  assert.deepEqual(entry.plan.conflicts, []);
+}
+let previous = warehouse.starts;
+for (let tick = 0; tick <= shift.at(-1).finish; tick++) {
+  const entry = atTick(shift, tick);
+  assert.equal(entry.board.walls.includes(32), tick >= 2);
+  const current = positions(entry, tick);
+  assert.equal(new Set(current).size, current.length);
+  current.forEach((cell, i) => {
+    assert.ok(!entry.board.walls.includes(cell));
+    const dx = Math.abs(cell % warehouse.width - previous[i] % warehouse.width);
+    const dy = Math.abs(Math.floor(cell / warehouse.width) - Math.floor(previous[i] / warehouse.width));
+    assert.ok(dx + dy <= 1);
+    assert.ok(!current.some((other, j) => i !== j && other === previous[i] && previous[j] === cell));
+  });
+  previous = current;
+}
+assert.deepEqual(previous, [35, 58, 27, 0]);
+const active = structuredClone(shift);
+assert.ok(applyEvent(shift, 10, 'road', 15, solve));
+assert.ok(applyEvent(shift, 1, 'order', 8, solve));
+assert.deepEqual(shift, active);
+assert.equal(applyEvent(shift, 10, 'road', 32, solve), null);
+assert.deepEqual(shift.at(-1).board.closed, []);
+const queued = createShift(warehouse, solve);
+assert.equal(applyEvent(queued, 1, 'order', 0, solve), null);
+assert.equal(queued[1].tick, 6);
+assert.equal(queued[1].assigned, 3);
+const corridor = createShift(bay, solve);
+assert.ok(applyEvent(corridor, 0, 'road', 12, solve));
+assert.equal(corridor.length, 1);
+console.log('Live route verified: closure, dispatch, deferred order, reopening and rejected edits');

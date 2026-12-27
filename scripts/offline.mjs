@@ -6,7 +6,7 @@ const read = (file) => readFile(new URL(file, web), 'utf8');
 
 // Keep ES module scopes intact, including the generated MoonBit runtime.
 const imports = {};
-for (const file of ['engine.js', 'map.mjs', 'scenes.mjs']) {
+for (const file of ['engine.js', 'map.mjs', 'scenes.mjs', 'live.mjs']) {
   const data = Buffer.from(await read(file)).toString('base64');
   imports[`./${file}`] = `data:text/javascript;base64,${data}`;
 }

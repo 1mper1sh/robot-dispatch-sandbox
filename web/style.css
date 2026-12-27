@@ -437,3 +437,74 @@ canvas.editing {
   #steps { width: 100%; justify-content: space-between; }
   #finish { margin-left: auto; }
 }
+
+#live {
+  color: var(--accent);
+}
+#live[aria-pressed='true'] ~ #reset { margin-left: auto; }
+#live[aria-pressed='true'],
+#liveTools [aria-pressed='true'],
+#demo {
+  background: #31412a;
+  border-color: #789954;
+  color: var(--accent);
+}
+#liveTools:not([hidden]), .actions, #offers div {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+#liveTools {
+  padding: 10px 18px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  background: #1c2629;
+  border-top: 1px solid var(--line);
+}
+#liveTip, .event small, .event span {
+  font-size: 12px;
+  color: #b7c3cd;
+}
+#liveTools button, #demo {
+  font-size: 13px;
+  padding: 6px 10px;
+  border-color: #435057;
+}
+#events {
+  display: grid;
+  gap: 6px;
+  max-height: 230px;
+  overflow-y: auto;
+}
+.event {
+  display: grid;
+  grid-template-columns: 62px auto;
+  text-align: left;
+  align-items: baseline;
+  padding: 9px 10px;
+  background: #20272c;
+  font-weight: 550;
+}
+.event small {
+  grid-column: 2;
+  font-weight: 400;
+}
+.event[aria-pressed='true'] {
+  background: #273323;
+  border-color: #93be5a;
+}
+.event[aria-pressed='true'] span, .picked {
+  color: var(--accent);
+}
+#bids h2 { margin: 20px 0 8px; }
+#offers div {
+  justify-content: space-between;
+  padding: 6px 0;
+  font-size: 13px;
+}
+#offers strong { font: 14px var(--mono); }
+@media (max-width: 600px) {
+  #liveTools { padding: 10px; }
+  #liveTools button, #live { font-size: 12px; padding: 6px; }
+  #liveTip { width: 100%; }
+}

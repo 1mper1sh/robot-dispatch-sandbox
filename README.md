@@ -1,14 +1,18 @@
 # Robot Dispatch Sandbox · 多机器人调度沙盘
 
-两台车在窄道里迎面相遇，谁先走？如果先给一台车定好最短路线，另一台车可能怎么等都过不去。把两台车放在一起规划，其中一台就能先拐进旁边的空位，让另一台通过。
+四台车刚出发，仓库中间的通道就封了。车要怎么绕？过几步又来了一单，派哪台车去，才能让全队早点收工？
 
-这个项目用 MoonBit 计算路线、检查冲突。网页把同一套代码编译成 JavaScript，逐步回放每台车的位置。改动货架、起点或终点，路线会重新计算。
+用 MoonBit 规划多车路线、检查冲突和分派新任务。浏览器运行编译成 JavaScript 的同一套算法。你可以逐步回放，也可以在车走到一半时封路或加单。
 
-![四车仓库中，CBS 正在处理第 3 步的路口冲突](https://raw.githubusercontent.com/1mper1sh/robot-dispatch-sandbox/main/web/preview.png)
+![第 10 步，F4 已封路，4 号车接到去 A1 的新订单](https://raw.githubusercontent.com/1mper1sh/robot-dispatch-sandbox/main/web/preview.png)
 
 ## 打开沙盘
 
 登录 GitHub 后，打开 [最近一次成功的构建](https://github.com/1mper1sh/robot-dispatch-sandbox/actions/workflows/check.yml?query=branch%3Amain+is%3Asuccess)，点进运行记录，在页面下方的 **Artifacts** 下载 `robot-dispatch`。解压后用浏览器打开 `robot-dispatch.html`，可以离线运行。
+
+先点「动态调度」→「播放示例」。四台车原定第 10 步到齐。第 2 步，F4 封路，车辆从当时的位置绕行，完工时间推迟到第 14 步。第 10 步，A1 新增一单。这时 2 号车和 4 号车都已空闲，派 2 号车要到第 20 步才能收工，派 4 号车仍能在第 14 步收工。
+
+点调度记录可以回到事件发生的那一步。点「清空事件」可以自己试。选择「封路 / 解封」后点空地，再点橙色路障就能恢复通行。选择「追加订单」后点一个新终点。全队都在忙时，沙盘会沿当前计划快进到第一辆车空闲的时刻再派单。调度按时间顺序追加，要修改过去的事件可以先撤销后续记录。
 
 | 场景 | 可以试什么 | 预设地图上的结果 |
 | --- | --- | --- |
@@ -36,7 +40,7 @@ node scripts/offline.mjs
 
 ## 在 MoonBit 中使用
 
-CBS、改路回放和联合 A* 目前可从 GitHub 源码运行。下面的双车示例也可以用 [Mooncakes 发布版](https://mooncakes.io/docs/1mper1sh/dispatch) v0.1.0 运行。
+动态派车、CBS、改路回放和联合 A* 目前可从 GitHub 源码运行。下面的双车示例也可以用 [Mooncakes 发布版](https://mooncakes.io/docs/1mper1sh/dispatch) v0.1.0 运行。
 
 ```sh
 moon add 1mper1sh/dispatch@0.1.0
@@ -54,6 +58,7 @@ let checked = @dispatch.audit(5, 2, walls, jobs, result.paths)
 格子从左上角的 0 开始，编号为 `y * width + x`。宽高各为 1 到 256。车辆每步可上下左右走一格或原地等待，第一次到站后就停在该格。每辆车的起点必须不同。规划时只考虑格子占用和相向换位，车身尺寸、转向时间和加速度都在模型之外。
 
 - `plan(width, height, walls, jobs, mode, budget=50000)` 返回 `Plan`。`paths[i][0]` 是第 i 辆车的起点。短轨迹结束后按最后一个位置计算。`duration` 为总步数，`waits` 按输入顺序记录各车等待步数。`Cbs` 的初始寻路和全部重规划共用一份状态预算，其他策略每次搜索单独计数。
+- `dispatch_next(width, height, walls, jobs, order?, budget=50000)` 接收当前快照。把每辆车此刻的位置填入 `start`，原任务的终点填入 `goal`。只改地图时，直接返回重新规划的 `plan`。指定 `order=新终点` 时，逐台尝试 `start == goal` 的空闲车。每台候选车独享一次 CBS 搜索预算。对成功的方案，先比较全队完成时间，再比较接单车的到站时间，最后按车辆下标打破平局。`assigned` 是选中的下标，`bids` 记录各车的结果和相对用时。全部车辆忙碌时返回 `busy`，调用方可在下一次到站时重试。
 - `audit(width, height, walls, jobs, paths)` 也能检查外部提供的路线。跳格、穿墙、起终点错误或到站后离开会返回 `None`。`Some([])` 表示轨迹合法且无冲突。每条冲突记录含时刻 `tick`、从 0 开始的车辆下标 `first` 和 `second`、位置 `cell` 和是否对穿 `swap`。对穿时 `cell` 是第一辆车这一步的落点。
 
 | 策略 | 处理方式 | 局限 |
@@ -85,5 +90,7 @@ moon package --list
 `planner_wbtest.mbt` 遍历 3×2 网格的全部 64 种障碍布局，组合不同的双车起点和不同的双车终点，共 6,240 个案例。每个案例都用朴素的双车广度优先搜索核对联合 A* 的有无解和最短用时，所有有解案例还会核对 CBS 的用时并独立校验轨迹。联合搜索找到解时，完成时间至少等于两条独立最短路中较长的那条。时空预约成功时，联合搜索的完成时间应小于或等于预约方案。另有一个 64×64 空地图测试，两车从对角出发互换位置，默认 50,000 个联合状态的预算下，126 步全部到站。
 
 `scripts/check.mjs` 在 2×2 环道上用三车联合广搜核对了全部 288 个有解案例的 CBS 最短用时。它还用编译出的 JS 接口检查三张预设地图上每次改路的约束和车辆，四车仓库的 24 种优先顺序均能通过，用时 13 或 14 步。脚本还检查 256 台车各走一条 16 格的平行通道，逐格核对全部轨迹。校验器在每一步按车辆落点分组，只检查落在同一格的车和可能迎面换位的车。
+
+动态示例的测试逐步核对车辆位置、格子占用、相向换位和封路生效时间，并验证延后派单、解封及无解操作的回退。每个新订单只指定一个终点。仿真按离散步推进，每次调度只处理当时已知的任务。
 
 时空预约的思路参考 David Silver 的 [Cooperative Pathfinding](https://ocs.aaai.org/Papers/AIIDE/2005/AIIDE05-020.pdf)。代码采用 [MIT 许可](LICENSE)。

@@ -4,7 +4,8 @@ const alarm = '#ff6865';
 export function layout(canvas, board) {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
-  const size = Math.min((width - 24) / board.width, (height - 58) / board.height);
+  const margin = board.closed ? 42 : 24;
+  const size = Math.min((width - margin) / board.width, (height - margin - 34) / board.height);
   return {
     size,
     left: (width - board.width * size) / 2,
@@ -71,11 +72,36 @@ export function draw(canvas, board, plan, time, focus) {
   const point = (cell) => [(cell % board.width) + 0.5, Math.floor(cell / board.width) + 0.5];
   const tick = Math.floor(time);
   const progress = time - tick;
+  if (board.closed) {
+    ctx.save();
+    ctx.fillStyle = '#9faeb8';
+    ctx.font = `500 ${Math.min(12, size * 0.31) / size}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let x = 0; x < board.width; x++) {
+      ctx.fillText(String.fromCharCode(65 + x), x + 0.5, -10 / size);
+    }
+    for (let y = 0; y < board.height; y++) {
+      ctx.fillText(String(y + 1), -10 / size, y + 0.5);
+    }
+    ctx.restore();
+  }
   ctx.lineWidth = 0.017;
   for (let y = 0; y < board.height; y++) {
     for (let x = 0; x < board.width; x++) {
       box(ctx, x, y, 1, 1, 0, '#20292f', '#39454e');
-      if (board.walls.includes(x + y * board.width)) rack(ctx, x, y);
+      const cell = x + y * board.width;
+      if (board.closed?.includes(cell)) {
+        box(ctx, x + .06, y + .06, .88, .88, .08, '#482b27', '#ff835e');
+        ctx.save();
+        ctx.translate(x + .5, y + .5);
+        ctx.rotate(-Math.PI / 4);
+        for (let i = 0; i < 2; i++) {
+          box(ctx, -.39, -.054, .78, .108, .03, '#ff9269');
+          ctx.rotate(Math.PI / 2);
+        }
+        ctx.restore();
+      } else if (board.walls.includes(cell)) rack(ctx, x, y);
       else box(ctx, x + 0.48, y + 0.48, 0.04, 0.04, 0.02, '#4b5962');
     }
   }

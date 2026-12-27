@@ -22,6 +22,7 @@
       <section class="workspace" aria-label="模拟区域">
         <nav aria-label="地图场景">
           <div id="scenes"></div>
+          <button id="live" aria-pressed="false">动态调度</button>
           <button id="edit" aria-pressed="false">编辑地图</button>
           <button id="reset" disabled>还原</button>
           <div id="tools" hidden>
@@ -52,6 +53,14 @@
             <button id="finish">最终方案</button>
           </div>
         </section>
+        <section id="liveTools" hidden>
+          <div class="actions">
+            <button id="road" aria-pressed="false">封路 / 解封</button>
+            <button id="order" aria-pressed="false">追加订单</button>
+            <button id="undo">撤销</button>
+          </div>
+          <span id="liveTip" role="status"></span>
+        </section>
         <div class="playback">
           <button id="back" aria-label="上一步">❮</button>
           <button id="play" aria-label="播放">▶</button>
@@ -67,11 +76,19 @@
         </div>
       </section>
       <aside>
-        <section>
+        <section id="dispatch" hidden>
+          <h2>调度记录<button id="demo">播放示例</button></h2>
+          <div id="events"></div>
+          <div id="bids" hidden>
+            <h2>派车对比<span>全队预计完成</span></h2>
+            <div id="offers"></div>
+          </div>
+        </section>
+        <section id="staticModes">
           <h2>规划策略</h2>
           <div id="strategies"></div>
         </section>
-        <section>
+        <section id="staticStats">
           <h2>模拟结果<span id="state"></span></h2>
           <div class="stats">
             <div>总步数<strong id="duration"></strong></div>
