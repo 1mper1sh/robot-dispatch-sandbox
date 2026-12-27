@@ -39,3 +39,19 @@ for (const order of permutations([0, 1, 2, 3])) {
 }
 assert.equal(durations.length, 24);
 console.log('Warehouse: all 24 orders feasible, durations', Math.min(...durations), 'to', Math.max(...durations));
+
+// Every robot owns one row. Checking the complete output catches stale cell
+// lists between ticks and accidental reservations carried over between runs.
+const width = 16;
+const height = 256;
+const starts = Array.from({ length: height }, (_, row) => row * width);
+const lanes = run({
+  width, height, starts, walls: [], mode: 'reserved',
+  goals: starts.map(start => start + width - 1),
+});
+assert.equal(lanes.status, 'ok');
+assert.equal(lanes.duration, width - 1);
+assert.deepEqual(lanes.conflicts, []);
+assert.deepEqual(lanes.paths, starts.map(start =>
+  Array.from({ length: width }, (_, step) => start + step)
+));

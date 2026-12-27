@@ -51,19 +51,40 @@ pub fn audit(
     duration = duration.max(path.length())
   }
   let result = []
+  let count = paths.length()
+  if count == 1 {
+    return Some(result)
+  }
+  // Each cell owns a linked list of arriving robots, sorted by input index.
+  // Removing each robot as it is checked clears every list for the next tick.
+  let head = Array::make(board.free.length(), count)
+  let next = Array::make(count, count)
   for t in 0..<duration {
-    for i, a in paths {
-      let cell = position(a, t)
-      for j in (i + 1)..<paths.length() {
-        let b = paths[j]
-        let other = position(b, t)
-        let swap = t > 0 &&
-          cell != other &&
-          position(a, t - 1) == other &&
-          position(b, t - 1) == cell
-        if cell == other || swap {
-          result.push({ tick: t, first: i, second: j, cell, swap, })
+    for i = count - 1; i >= 0; i = i - 1 {
+      let cell = position(paths[i], t)
+      next[i] = head[cell]
+      head[cell] = i
+    }
+    for i, path in paths {
+      let cell = position(path, t)
+      let previous = if t == 0 { cell } else { position(path, t - 1) }
+      head[cell] = next[i]
+      // Merge arrivals at our current and previous cells in robot order.
+      // Only arrivals from our current cell constitute reverse-edge swaps.
+      let mut same = head[cell]
+      let mut back = if previous == cell { count } else { head[previous] }
+      while same < count || back < count {
+        let j = same.min(back)
+        let swap = j == back
+        if swap {
+          back = next[j]
+          if position(paths[j], t - 1) != cell {
+            continue
+          }
+        } else {
+          same = next[j]
         }
+        result.push({ tick: t, first: i, second: j, cell, swap, })
       }
     }
   }
@@ -96,4 +117,25 @@ test "reject jumps, illegal walls, early departure and missing paths" {
   assert_true(audit(3, 1, [1], trips, [[0, 1, 2]]) is None)
   assert_true(audit(3, 1, [], trips, [[0, 1, 2, 1, 2]]) is None)
   assert_true(audit(3, 1, [], trips, []) is None)
+}
+
+///|
+test "same-cell and swap conflicts remain ordered when several cars arrive together" {
+  let jobs : Array[Job] = [
+    { start: 0, goal: 1, },
+    { start: 1, goal: 0, },
+    { start: 2, goal: 1, },
+    { start: 3, goal: 0, },
+    { start: 4, goal: 1, },
+  ]
+  let paths = [[0, 1], [1, 0], [2, 1], [3, 0], [4, 1]]
+  let conflicts = audit(3, 2, [], jobs, paths).unwrap()
+  let pairs = conflicts.map(c => (c.first, c.second, c.swap))
+  assert_eq(pairs, [
+    (0, 1, true),
+    (0, 2, false),
+    (0, 4, false),
+    (1, 3, false),
+    (2, 4, false),
+  ])
 }
