@@ -1,5 +1,5 @@
 ///|
-/// Independent shortest paths, prioritized reservations, or exact two-agent BFS.
+/// Independent shortest paths, prioritized reservations, or exact two-agent A*.
 #derive(Eq)
 pub(all) enum Mode {
   Independent

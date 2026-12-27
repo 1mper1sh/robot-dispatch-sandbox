@@ -1,21 +1,51 @@
 ///|
-/// Small two-robot oracle. Both coordinates advance in a single BFS edge.
-/// On arrival a robot stays parked, so future moves depend only on the pair.
+/// Static distances to one goal, including detours around walls. Every move
+/// can shorten this distance by at most one, even when the other car is absent.
+fn Board::distances_to(self : Board, goal : Int32) -> Array[Int32] {
+  let distance = Array::make(self.free.length(), -1)
+  distance[goal] = 0
+  let queue = [goal]
+  let mut head = 0
+  while head < queue.length() {
+    let cell = queue[head]
+    head += 1
+    for next in self.moves(cell) {
+      if distance[next] == -1 {
+        distance[next] = distance[cell] + 1
+        queue.push(next)
+      }
+    }
+  }
+  distance
+}
+
+///|
+/// A joint step advances both robots. The larger remaining distance is a
+/// consistent lower bound on time until both are parked. Only use the sum
+/// to break ties, since the two trips can overlap.
 fn pair_search(
   board : Board,
   a : Job,
   b : Job,
   budget : Int32,
 ) -> (String, Array[Array[Int32]]) {
+  if a.goal == b.goal {
+    return ("impossible", [])
+  }
+  let left_dist = board.distances_to(a.goal)
+  let right_dist = board.distances_to(b.goal)
+  if left_dist[a.start] < 0 || right_dist[b.start] < 0 {
+    return ("impossible", [])
+  }
   let start = (a.start, b.start)
   let finish = (a.goal, b.goal)
-  let queue = [start]
-  let parents : Map[(Int32, Int32), (Int32, Int32)] = Map([])
-  parents[start] = start
-  let mut head = 0
-  while head < queue.length() {
-    let pair = queue[head]
-    head += 1
+  let reached : Map[(Int32, Int32), (Int32, (Int32, Int32))] = Map([])
+  reached[start] = (0, start)
+  let queue = @priority_queue.PriorityQueue([(0, 0, 0, start)])
+  while queue.pop() is Some((_, tick, _, pair)) {
+    if reached[pair].0 != tick {
+      continue
+    }
     if pair == finish {
       let left = []
       let right = []
@@ -26,7 +56,7 @@ fn pair_search(
         if cursor == start {
           break
         }
-        cursor = parents[cursor]
+        cursor = reached[cursor].1
       }
       left.rev_in_place()
       right.rev_in_place()
@@ -35,20 +65,27 @@ fn pair_search(
     let (x, y) = pair
     let xs = if x == a.goal { [x] } else { board.moves(x) }
     let ys = if y == b.goal { [y] } else { board.moves(y) }
+    let arrival = tick + 1
     for u in xs {
       for v in ys {
         if u == v || (u == y && v == x) {
           continue
         }
         let next = (u, v)
-        if parents.contains(next) {
-          continue
+        match reached.get(next) {
+          Some((best, _)) => if best <= arrival { continue }
+          None => if reached.length() >= budget { return ("budget", []) }
         }
-        if queue.length() >= budget {
-          return ("budget", [])
-        }
-        parents[next] = pair
-        queue.push(next)
+        reached[next] = (arrival, pair)
+        let remaining = left_dist[u].max(right_dist[v])
+        queue.push(
+          (
+            -(arrival + remaining),
+            arrival,
+            -(left_dist[u] + right_dist[v]),
+            next,
+          ),
+        )
       }
     }
   }
