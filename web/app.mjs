@@ -1,7 +1,7 @@
 import { comparePlans, laneStatus } from './duel.mjs';
 import { solve } from './engine.js';
 import { createShift, demoShift, applyEvent, atTick } from './live.mjs';
-import { scenes, orders, fleet } from './scenes.mjs';
+import { scenes, orders, fleet, readBoard } from './scenes.mjs';
 import { colors, draw, layout } from './map.mjs';
 
 const byId = (id) => document.getElementById(id);
@@ -359,6 +359,7 @@ function selectScene(index) {
   camera.heat = false;
   byId('heat').setAttribute('aria-pressed', false);
   byId('camera').hidden = board.width < 32;
+  byId('fleetCount').hidden = index !== 3;
   canvas.classList.toggle('large', board.width >= 32);
   focus = null;
   sceneButtons.forEach((el, i) => el.setAttribute('aria-pressed', i === index));
@@ -387,6 +388,33 @@ function selectScene(index) {
   });
   compute();
 }
+
+function download(data, type, extension) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type }));
+  a.download = `dispatch.${extension}`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+byId('saveMap').onclick = () => download(JSON.stringify({ board }, null, 2), 'application/json', 'json');
+byId('loadMap').onclick = () => byId('mapFile').click();
+byId('mapFile').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  event.target.value = '';
+  const current = board;
+  try {
+    if (file.size > 2 * 1024 * 1024) throw new Error('请选择 2 MB 以内的场景文件');
+    const imported = readBoard(JSON.parse(await file.text()));
+    if (board !== current || !editing) return;
+    scenes[4] = imported;
+    if (!sceneButtons[4]) sceneButtons.push(button('scenes', imported.name, () => selectScene(4)));
+    selectScene(4);
+  } catch (error) {
+    byId('tip').textContent = error instanceof SyntaxError ? '场景文件的 JSON 格式有误' : error.message;
+  }
+};
 
 function showTool() {
   const walls = byId('tool').value === 'walls';
@@ -515,13 +543,6 @@ byId('compare').onclick = () => {
     for (const value of [label, statuses[route.status][0], ...values, record.ms]) {
       tr.insertCell().textContent = value;
     }
-  }
-  function download(data, type, extension) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([data], { type }));
-    a.download = `dispatch.${extension}`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
   byId('csv').onclick = () => download([Object.keys(rows[0]), ...rows.map(Object.values)]
     .map(row => row.join(',')).join('\n'), 'text/csv', 'csv');
@@ -697,7 +718,27 @@ const modeButtons = modes.map(([mode, label]) => {
   option.append(title);
   return option;
 });
-selectScene(0);
+function openDemo() {
+  const demo = location.hash.slice(1);
+  if (demo === 'fleet-64') {
+    byId('fleetCount').value = '64';
+    selectScene(3);
+    byId('speed').value = '16';
+    return;
+  }
+  selectScene(0);
+  if (demo === 'race' || demo === 'yield') startDuel(demo === 'yield');
+  if (demo === 'outage') {
+    byId('failure').checked = true;
+    startBatch();
+  }
+  if (demo === 'reroute') {
+    byId('live').click();
+    byId('demo').click();
+  }
+}
+window.addEventListener('hashchange', openDemo);
+openDemo();
 const resize = new ResizeObserver(render);
 resize.observe(canvas);
 resize.observe(byId('mapA'));

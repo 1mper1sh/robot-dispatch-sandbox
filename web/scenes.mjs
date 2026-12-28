@@ -64,3 +64,21 @@ export const fleet = {
     3209, 4171, 5463, 3267, 9950, 661, 9458, 8867, 681, 4650, 3709, 8035,
   ],
 };
+
+// Accept a saved board or a previous comparison export. Ignore measured results.
+export function readBoard(data) {
+  const { width, height, walls, starts, goals, mode, budget } = data?.board ?? data ?? {};
+  const integer = (n, limit) => Number.isInteger(n) && n > 0 && n <= limit;
+  if (!integer(width, 256) || !integer(height, 256)) throw new Error('地图宽高应在 1 到 256 之间');
+  const valid = cells => Array.isArray(cells) && new Set(cells).size === cells.length &&
+    cells.every(cell => Number.isInteger(cell) && cell >= 0 && cell < width * height);
+  if (!valid(walls) || !valid(starts) || !valid(goals)) throw new Error('请检查格子编号和重复位置');
+  if (!integer(starts.length, 64) || starts.length !== goals.length) throw new Error('请为 1 到 64 台车分别设置起点和终点');
+  const blocked = new Set(walls);
+  if ([...starts, ...goals].some(cell => blocked.has(cell))) throw new Error('起点和终点不能在货架内');
+  const known = ['independent', 'reserved', 'cbs', 'adaptive'];
+  if (starts.length === 2) known.push('joint');
+  if (mode !== undefined && !known.includes(mode)) throw new Error('所选策略与场景不匹配');
+  if (budget !== undefined && !integer(budget, 250000)) throw new Error('搜索预算应在 1 到 250000 之间');
+  return { name: '导入地图', width, height, walls, starts, goals, mode: mode ?? 'adaptive', budget: budget ?? 50000 };
+}
