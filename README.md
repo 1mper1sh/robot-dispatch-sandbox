@@ -50,9 +50,9 @@ node scripts/offline.mjs
 
 点击「连续取送」后播放，或直接点击事件跳转。12 单陆续进入四车仓库，第 8 单为急单。默认 1 号车在第 1 步停机，第 18 步恢复。第 1 单重新排队，第 11 步由 3 号车接手，全队第 59 步交完货。取消停机后可对照正常班次的 54 步。
 
-仓库 v0.4.0 的 `run_shift` 增加了默认开启的 `yield_idle` 参数。取货后发现两台车目标重合时，事件记录会标记 `blocked`。如果挡路的是空闲车，调度器会尝试让它移到相邻空位，全队路线通过校验后才执行，记录 `yield`。停机车辆会留在原地。一次让位最多尝试四种相邻停车组合，共用一次规划预算。多车连锁挪车或远处停车位超出这一策略的范围。
+v0.4.0 的 `run_shift` 增加了默认开启的 `yield_idle` 参数。取货后发现两台车目标重合时，事件记录会标记 `blocked`。如果挡路的是空闲车，调度器会尝试让它移到相邻空位，全队路线通过校验后才执行，记录 `yield`。停机车辆会留在原地。一次让位最多尝试四种相邻停车组合，共用一次规划预算。多车连锁挪车或远处停车位超出这一策略的范围。
 
-`run_shift(width, height, walls, starts, orders, horizon~, outage?, budget=50000)` 返回逐步位置、事件、完成数和实际时长。`Order` 包含 `release`、`pickup`、`delivery`、`priority`。按优先级从高到低派发已释放的任务，同级按释放时间与输入顺序。比较候选车接单后的全队完工时间，再比较取货时间。每次规划单独使用一份预算。到达取货点后才规划送货路段。可传入一段停机区间 `Outage { robot, start, end }`，已装车的订单随原车等待恢复。仿真达到 `horizon` 仍有未送达订单时返回 `horizon`，可检查最后一个事件与各车位置。局部派单无法保证每个班次都能完成，也无法保证整个班次的完工时间最短。
+`run_shift(width, height, walls, starts, orders, horizon~, outage?, yield_idle=true, budget=50000)` 返回逐步位置、事件、完成数和实际时长。`Order` 包含 `release`、`pickup`、`delivery`、`priority`。按优先级从高到低派发已释放的任务，同级按释放时间与输入顺序。比较候选车接单后的全队完工时间，再比较取货时间。每次规划单独使用一份预算。到达取货点后才规划送货路段。可传入一段停机区间 `Outage { robot, start, end }`，已装车的订单随原车等待恢复。仿真达到 `horizon` 仍有未送达订单时返回 `horizon`，可检查最后一个事件与各车位置。局部派单无法保证每个班次都能完成，也无法保证整个班次的完工时间最短。
 
 例如，0 号车出发后停机，1 号车接手还没取货的订单。`shift.completed` 为 1，`shift.events` 记录了订单重新排队和派发的时间。
 
@@ -80,12 +80,12 @@ let result = @dispatch.plan_adaptive(5, 2, [5, 6, 8, 9], [
 
 ## 在 MoonBit 中使用
 
-[Mooncakes 包](https://mooncakes.io/docs/1mper1sh/dispatch) v0.3.0 新增 `plan_adaptive` 和 `run_shift`。前者会在搜索预算内尝试多种路线，后者能模拟连续取送、车辆停机和订单改派。
+[Mooncakes 包](https://mooncakes.io/docs/1mper1sh/dispatch) v0.4.0 中，`plan_adaptive` 会尝试长路线优先预约，并能识别一类窄道无解情况。`run_shift` 默认允许空闲车让出卸货点。若要复现 v0.3.0 的原地等待行为，传入 `yield_idle=false`。
 
 v0.2.0 起可以用 `dispatch_next` 处理封路和新订单，用 `Cbs` 规划多车路线，用 `trace` 查看每次改路的原因。原来使用 v0.1.0 的双车示例可以照常运行，`Joint` 现在使用联合 A*。
 
 ```sh
-moon add 1mper1sh/dispatch@0.3.0
+moon add 1mper1sh/dispatch@0.4.0
 ```
 
 可运行的[命令行示例](https://github.com/1mper1sh/robot-dispatch-sandbox/tree/main/examples/crossing)在 `moon.pkg` 中导入 `1mper1sh/dispatch`，通过 `@dispatch` 调用库。下面两台车要在五格长的通道内交换位置，第 7 格是避让位。
