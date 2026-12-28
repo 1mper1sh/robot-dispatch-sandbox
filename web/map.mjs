@@ -1,11 +1,16 @@
-export const colors = ['#68dcff', '#ffb657', '#cf9bff', '#8aef9b'];
+export const colors = ['#68dcff', '#ffb657', '#cf9bff', '#8aef9b', '#ff829a', '#c3d979', '#68e6c7', '#ff9568',
+  '#9dafff', '#ffe266', '#e79dd1', '#acdeec', '#91c9a6', '#dcaf92', '#afadff', '#57ccff'];
 const alarm = '#ff6865';
 
-export function layout(canvas, board) {
+export function layout(canvas, board, camera) {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   const margin = board.closed ? 42 : 24;
   const size = Math.min((width - margin) / board.width, (height - margin - 34) / board.height);
+  if (camera) {
+    const scale = size * camera.zoom;
+    return { size: scale, left: width / 2 - camera.x * scale, top: height / 2 - 16 - camera.y * scale };
+  }
   return {
     size,
     left: (width - board.width * size) / 2,
@@ -56,7 +61,7 @@ function robot(ctx, x, y, id) {
   ctx.restore();
 }
 
-export function draw(canvas, board, plan, time, focus) {
+export function draw(canvas, board, plan, time, focus, camera) {
   const ratio = window.devicePixelRatio || 1;
   const width = Math.round(canvas.clientWidth * ratio);
   const height = Math.round(canvas.clientHeight * ratio);
@@ -65,7 +70,8 @@ export function draw(canvas, board, plan, time, focus) {
     canvas.height = height;
   }
   const ctx = canvas.getContext('2d');
-  const { size, left, top } = layout(canvas, board);
+  const { size, left, top } = layout(canvas, board, camera);
+  if (size <= 0) return;
   ctx.resetTransform();
   ctx.clearRect(0, 0, width, height);
   ctx.setTransform(size * ratio, 0, 0, size * ratio, left * ratio, top * ratio);
@@ -87,10 +93,25 @@ export function draw(canvas, board, plan, time, focus) {
     ctx.restore();
   }
   ctx.lineWidth = 0.017;
-  for (let y = 0; y < board.height; y++) {
-    for (let x = 0; x < board.width; x++) {
-      box(ctx, x, y, 1, 1, 0, '#20292f', '#39454e');
+  const walls = new Set(board.walls);
+  const dense = size < 16;
+  const minY = Math.max(0, Math.floor(-top / size));
+  const minX = Math.max(0, Math.floor(-left / size));
+  const maxY = Math.min(board.height, Math.ceil((canvas.clientHeight - top) / size));
+  const maxX = Math.min(board.width, Math.ceil((canvas.clientWidth - left) / size));
+  if (dense) {
+    ctx.fillStyle = '#1b242b';
+    ctx.fillRect(0, 0, board.width, board.height);
+    ctx.fillStyle = '#43515e';
+  }
+  for (let y = minY; y < maxY; y++) {
+    for (let x = minX; x < maxX; x++) {
       const cell = x + y * board.width;
+      if (dense) {
+        if (walls.has(cell)) ctx.fillRect(x, y, 0.96, 0.96);
+        continue;
+      }
+      box(ctx, x, y, 1, 1, 0, '#20292f', '#39454e');
       if (board.closed?.includes(cell)) {
         box(ctx, x + .06, y + .06, .88, .88, .08, '#482b27', '#ff835e');
         ctx.save();
@@ -101,25 +122,42 @@ export function draw(canvas, board, plan, time, focus) {
           ctx.rotate(Math.PI / 2);
         }
         ctx.restore();
-      } else if (board.walls.includes(cell)) rack(ctx, x, y);
+      } else if (walls.has(cell)) rack(ctx, x, y);
       else box(ctx, x + 0.48, y + 0.48, 0.04, 0.04, 0.02, '#4b5962');
+    }
+  }
+  if (camera?.heat) {
+    const visits = new Map();
+    for (const path of plan.paths) {
+      for (const cell of path) visits.set(cell, (visits.get(cell) ?? 0) + 1);
+    }
+    for (const [cell, count] of visits) {
+      ctx.fillStyle = ['#3399af', '#99ce65', '#ffb443', '#fb6458'][Math.min(count, 4) - 1];
+      ctx.fillRect(cell % board.width, Math.floor(cell / board.width), 1, 1);
     }
   }
   board.goals.forEach((goal, id) => {
     const [x, y] = point(goal);
+    if (dense) {
+      ctx.strokeStyle = colors[id];
+      ctx.lineWidth = 1.3 / size;
+      const side = 7 / size;
+      ctx.strokeRect(x - side / 2, y - side / 2, side, side);
+      return;
+    }
     ctx.lineWidth = 0.03;
     ctx.setLineDash([0.1, 0.055]);
     box(ctx, x - 0.43, y - 0.43, 0.86, 0.86, 0.18, colors[id] + '19', colors[id]);
     ctx.setLineDash([]);
   });
-  plan.paths.forEach((path, id) => {
+  if (!camera?.heat) plan.paths.forEach((path, id) => {
     ctx.save();
     ctx.globalAlpha = focus === null || focus === id ? 0.94 : 0.13;
     ctx.strokeStyle = colors[id];
-    ctx.lineWidth = 0.047;
+    ctx.lineWidth = Math.max(1.5 / size, 0.047);
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    ctx.setLineDash([0.11, 0.12]);
+    if (!dense) ctx.setLineDash([0.11, 0.12]);
     const offset = id < 2 ? -0.07 : 0.07;
     ctx.translate(offset, offset);
     ctx.beginPath();
@@ -142,7 +180,15 @@ export function draw(canvas, board, plan, time, focus) {
       ctx.translate((clash.first === id ? -0.22 : 0.22) * (1 - progress), 0);
       ctx.scale(scale, scale);
     }
-    robot(ctx, 0, 0, id);
+    if (dense) {
+      ctx.beginPath();
+      ctx.arc(0, 0, 5 / size, 0, Math.PI * 2);
+      ctx.fillStyle = colors[id];
+      ctx.fill();
+      ctx.lineWidth = 1.5 / size;
+      ctx.strokeStyle = '#101418';
+      ctx.stroke();
+    } else robot(ctx, 0, 0, id);
     ctx.restore();
   });
   for (const conflict of plan.conflicts) {

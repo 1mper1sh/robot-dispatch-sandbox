@@ -31,3 +31,12 @@ export const scenes = [
     '#####',
   ], [5, 9], [9, 5], 'joint'),
 ];
+
+// Moving AI warehouse-10-20-10-2-1, random scenario 5, first 16 jobs.
+// https://www.movingai.com/benchmarks/mapf/index.html
+const shelves = '#'+ '.'.repeat(25) + Array(10).fill('#'.repeat(10)).join('.') + '.'.repeat(25) + '#';
+const aisle = '#' + '.'.repeat(159) + '#';
+const border = '#'.repeat(161);
+scenes.push(scene('大型仓库', [border, aisle, ...Array(20).fill([shelves, shelves, aisle]).flat(), border],
+  [6281, 2434, 7988, 5625, 4562, 9962, 8391, 3694, 4818, 6775, 2608, 6026, 729, 1673, 4727, 4011],
+  [2700, 7001, 9129, 8194, 7955, 4539, 8549, 756, 5626, 8687, 3130, 7531, 9362, 7336, 7027, 8681], 'adaptive'));

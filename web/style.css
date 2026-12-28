@@ -508,3 +508,53 @@ canvas.editing {
   #liveTools button, #live { font-size: 12px; padding: 6px; }
   #liveTip { width: 100%; }
 }
+
+#proof:not([hidden]), #camera:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+#proof {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  background: #1c2629;
+  padding: 12px 18px;
+}
+#proof strong { color: var(--accent); }
+#proof p, #results p { color: #b5c2ca; margin: 3px 0; font-size: 12px; }
+#camera {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  background: #141a20ea;
+  border: 1px solid #435057;
+  border-radius: 9px;
+  padding: 3px;
+}
+#proof button, #camera button, #compare, #results button {
+  font-size: 13px;
+  padding: 5px 9px;
+  border-color: #445058;
+}
+#camera button { border-color: transparent; }
+#camera [aria-pressed='true'], #proof [aria-pressed='true'], #compare { color: var(--accent); }
+canvas.large { touch-action: none; cursor: grab; }
+canvas.large:active { cursor: grabbing; }
+#compareRoutes[hidden] { display: none; }
+#fleet { max-height: 196px; overflow-y: auto; }
+#results { background: var(--panel); border: 1px solid #45535f; border-radius: 14px; max-width: 94vw; }
+#results::backdrop { background: #05090dc7; }
+#results .scroll { overflow-x: auto; }
+#results table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+#results td, #results th { text-align: right; padding: 9px; border-bottom: 1px solid var(--line); }
+#results th { color: var(--dim); font-weight: 500; }
+#results td:first-child, #results th:first-child { text-align: left; }
+#results p { margin: 14px 0; }
+#scenes { flex-wrap: wrap; }
+@media (max-width: 600px) {
+  #proof { padding: 10px; }
+  #camera { top: 6px; right: 6px; }
+  #camera button { padding: 3px 7px; }
+  #results { font-size: 12px; padding: 12px; }
+}

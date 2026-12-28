@@ -37,8 +37,18 @@
         </nav>
         <div class="stage">
           <canvas aria-label="机器人位置、规划轨迹和冲突点"></canvas>
+          <div id="camera" hidden>
+            <button id="out" aria-label="缩小">−</button><button id="fit">全图</button>
+            <button id="in" aria-label="放大">＋</button><button id="heat" aria-pressed="false">流量热图</button>
+          </div>
           <div id="message" role="status"></div>
         </div>
+        <section id="proof" hidden>
+          <div><strong id="decision"></strong><p id="explanation"></p></div>
+          <div class="actions" id="compareRoutes">
+            <button id="original">定位冲突</button><button id="resolved">查看改路</button>
+          </div>
+        </section>
         <section id="review" aria-label="CBS 改路过程" hidden>
           <div class="revision-info" aria-live="polite">
             <strong id="revisionTitle"></strong>
@@ -72,6 +82,7 @@
             <option value="1" selected>1×</option>
             <option value="2">2×</option>
             <option value="4">4×</option>
+            <option value="16">16×</option>
           </select>
         </div>
       </section>
@@ -85,7 +96,7 @@
           </div>
         </section>
         <section id="staticModes">
-          <h2>规划策略</h2>
+          <h2>规划策略<button id="compare">对比策略</button></h2>
           <div id="strategies"></div>
         </section>
         <section id="staticStats">
@@ -102,6 +113,12 @@
         </section>
       </aside>
     </main>
+    <dialog id="results">
+      <h2>同一张地图的规划结果<button id="dismiss">关闭</button></h2>
+      <div class="scroll"><table><thead><tr><th>策略</th><th>结果</th><th>步数</th><th>总耗时步数</th><th>冲突</th><th>计算 ms</th></tr></thead><tbody id="metrics"></tbody></table></div>
+      <p>总耗时步数为各车首次到站时间之和。计算时间取本机单次运行值。</p>
+      <button id="csv">导出 CSV</button><button id="json">导出 JSON</button>
+    </dialog>
     <script type="module" src="app.mjs"></script>
   </body>
 </html>

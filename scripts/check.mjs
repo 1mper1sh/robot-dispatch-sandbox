@@ -4,7 +4,21 @@ import { createShift, demoShift, applyEvent, positions, atTick } from '../web/li
 import { scenes } from '../web/scenes.mjs';
 
 const run = (scene, mode = scene.mode) => JSON.parse(solve(JSON.stringify({...scene, mode})));
-const [warehouse, crossing, bay] = scenes;
+const [warehouse, crossing, bay, large] = scenes;
+const baseline = run(large, 'independent');
+assert.deepEqual(baseline.conflicts, [{ tick: 146, first: 9, second: 15, cell: 8681, swap: false }]);
+const adaptive = run(large);
+assert.equal(adaptive.plan.duration, 152);
+assert.equal(adaptive.lower_bound, adaptive.plan.duration);
+assert.equal(adaptive.optimal, true);
+assert.equal(adaptive.strategy, 'reverse');
+assert.deepEqual(adaptive.plan.conflicts, []);
+assert(adaptive.states <= 50000);
+for (const [i, path] of adaptive.plan.paths.entries()) {
+  if (i === 9) assert.notDeepEqual(path, baseline.paths[i]);
+  else assert.deepEqual(path, baseline.paths[i]);
+}
+
 assert.equal(run(crossing).conflicts[0].tick, 2);
 assert.equal(run(crossing, 'reserved').duration, 5);
 assert.equal(run(bay, 'reserved').status, 'priority');
@@ -108,6 +122,9 @@ for (const starts of placements) {
     const plan = run({ width: 2, height: 2, walls: [], starts, goals, mode: 'cbs' });
     assert.equal(plan.status, 'ok');
     assert.equal(plan.duration, optimal);
+    const schedule = run({ width: 2, height: 2, walls: [], starts, goals }, 'adaptive');
+    assert(schedule.optimal);
+    assert.equal(schedule.plan.duration, optimal);
     verified++;
   }
 }

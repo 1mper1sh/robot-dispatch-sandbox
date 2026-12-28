@@ -9,6 +9,7 @@ const modes = [
   ['independent', '独立寻路', '各走最短路，检查途中冲突'],
   ['reserved', '时空预约', '按编号规划，后车避让前车'],
   ['joint', '双车联合搜索', '同时决策，寻找最快完成方案'],
+  ['adaptive', '自适应调度', '复用安全路线，验证最短完工时间'],
   ['cbs', 'CBS 冲突搜索', '逐个处理冲突，让全队尽早到站'],
 ];
 const statuses = {
@@ -31,11 +32,52 @@ function button(parent, label, action, className = '') {
 }
 
 let solution;
+let independent;
+let schedule;
+const camera = { zoom: 1, x: 0, y: 0, heat: false };
+function centerOn(cell, zoom) {
+  camera.zoom = zoom;
+  camera.x = cell % board.width + 0.5;
+  camera.y = Math.floor(cell / board.width) + 0.5;
+}
+function fit() {
+  camera.zoom = 1;
+  camera.x = board.width / 2;
+  camera.y = board.height / 2;
+}
+byId('fit').onclick = () => { fit(); drawFrame(); };
+byId('heat').onclick = () => {
+  camera.heat = !camera.heat;
+  byId('heat').setAttribute('aria-pressed', camera.heat);
+  drawFrame();
+};
+function zoomBy(factor) {
+  camera.zoom = Math.max(1, Math.min(32, camera.zoom * factor));
+  if (camera.zoom === 1) fit();
+  drawFrame();
+}
+byId('out').onclick = () => zoomBy(0.5);
+byId('in').onclick = () => zoomBy(2);
+let drag;
+canvas.onpointerdown = event => {
+  if (editing || board.width < 32 || camera.zoom === 1) return;
+  canvas.setPointerCapture(event.pointerId);
+  drag = { left: event.clientX, top: event.clientY, x: camera.x, y: camera.y };
+};
+canvas.onlostpointercapture = () => { drag = null; };
+canvas.onpointermove = event => {
+  if (!drag) return;
+  const { size } = layout(canvas, board, camera);
+  camera.x = Math.max(0, Math.min(board.width, drag.x + (drag.left - event.clientX) / size));
+  camera.y = Math.max(0, Math.min(board.height, drag.y + (drag.top - event.clientY) / size));
+  drawFrame();
+};
 let changeIndex = -1;
 let shift = null;
 let liveTool = null;
 
 function setLive(active) {
+  if (active) byId('proof').hidden = true;
   shift = active ? createShift(scenes[0], solve) : null;
   byId('live').setAttribute('aria-pressed', active);
   byId('liveTools').hidden = byId('dispatch').hidden = !active;
@@ -146,7 +188,7 @@ function drawFrame() {
     const current = atTick(shift, time);
     draw(canvas, current.board, current.plan, time - current.tick, focus);
   } else {
-    draw(canvas, board, plan, time, focus);
+    draw(canvas, board, plan, time, focus, camera);
   }
 }
 
@@ -160,6 +202,11 @@ function selectScene(index) {
   byId('tool').value = 'walls';
   byId('target').replaceChildren();
   board = structuredClone(scenes[index]);
+  fit();
+  camera.heat = false;
+  byId('heat').setAttribute('aria-pressed', false);
+  byId('camera').hidden = board.width < 32;
+  canvas.classList.toggle('large', board.width >= 32);
   focus = null;
   sceneButtons.forEach((el, i) => el.setAttribute('aria-pressed', i === index));
   byId('fleetSize').textContent = `${board.starts.length} 台`;
@@ -168,9 +215,14 @@ function selectScene(index) {
     byId('target').add(new Option(`${i + 1} 号车`, i));
     const unit = button(
       'fleet',
-      `AGV-0${i + 1}`,
+      `AGV-${String(i + 1).padStart(2, '0')}`,
       () => {
         focus = focus === i ? null : i;
+        if (board.width >= 32) {
+          const path = plan.paths[i] ?? [board.starts[i]];
+          if (focus === null) fit();
+          else centerOn(path[Math.floor(time)] ?? path.at(-1), Math.max(4, camera.zoom));
+        }
         render();
       },
       'unit',
@@ -219,7 +271,7 @@ byId('reset').onclick = () => {
 };
 canvas.onclick = (event) => {
   if (!editing && !shift) return;
-  const { size, left, top } = layout(canvas, shift?.at(-1).board ?? board);
+  const { size, left, top } = layout(canvas, shift?.at(-1).board ?? board, camera);
   const x = Math.floor((event.offsetX - left) / size);
   const y = Math.floor((event.offsetY - top) / size);
   if (x < 0 || x >= board.width || y < 0 || y >= board.height) return;
@@ -250,7 +302,24 @@ canvas.onclick = (event) => {
 };
 
 function compute() {
-  solution = JSON.parse(solve(JSON.stringify(board)));
+  const result = JSON.parse(solve(JSON.stringify(board)));
+  schedule = result.plan ? result : null;
+  solution = result.plan ?? result;
+  independent = schedule && solution.status === 'ok'
+    ? JSON.parse(solve(JSON.stringify({ ...board, mode: 'independent' }))) : null;
+  byId('proof').hidden = !independent;
+  if (independent) {
+    const names = { independent: '独立寻路', forward: '正序预约', reverse: '倒序预约', cbs: 'CBS' };
+    const verdict = schedule.optimal ? '已确认最短' : '已找到可行路线，最优性未知';
+    const changed = solution.paths.flatMap((path, i) =>
+      path.join() === independent.paths[i].join() ? [] : [i + 1]);
+    byId('decision').textContent = `${names[schedule.strategy]} · ${solution.duration} 步，${verdict}`;
+    const change = changed.length ? ` · ${changed.join('、')} 号车改路` : '';
+    byId('explanation').textContent = `全队至少需要 ${schedule.lower_bound} 步 · 搜索 ${schedule.states.toLocaleString('en-US')} 个状态${change}`;
+    byId('compareRoutes').hidden = !independent.conflicts.length;
+    byId('original').setAttribute('aria-pressed', false);
+    byId('resolved').setAttribute('aria-pressed', false);
+  }
   modeButtons.forEach((el, i) => {
     const [mode, , detail] = modes[i];
     el.disabled = mode === 'joint' && board.starts.length !== 2;
@@ -259,6 +328,54 @@ function compute() {
   });
   showSolution();
 }
+
+function compareRoute(before) {
+  setEditing(false);
+  const conflict = independent.conflicts[0];
+  if (board.width >= 32) centerOn(conflict.cell, canvas.clientWidth < 500 ? 24 : 10);
+  focus = null;
+  byId('original').setAttribute('aria-pressed', before);
+  byId('resolved').setAttribute('aria-pressed', !before);
+  showPlan(before ? independent : solution, conflict.tick);
+}
+byId('original').onclick = () => compareRoute(true);
+byId('resolved').onclick = () => compareRoute(false);
+
+byId('compare').onclick = () => {
+  pause();
+  const rows = [];
+  byId('metrics').replaceChildren();
+  for (const [mode, label] of modes) {
+    if (mode === 'joint' && board.starts.length !== 2) continue;
+    const input = JSON.stringify({ ...board, mode });
+    const start = performance.now();
+    const result = JSON.parse(solve(input));
+    const elapsed = performance.now() - start;
+    const route = result.plan ?? result;
+    const cost = route.paths.reduce((sum, path, i) => sum + path.indexOf(board.goals[i]), 0);
+    const record = { mode, status: route.status, duration: route.duration, cost,
+      conflicts: route.conflicts.length, ms: elapsed.toFixed(2), states: result.states ?? null,
+      optimal: result.optimal ?? null };
+    rows.push(record);
+    const tr = byId('metrics').insertRow();
+    const values = route.paths.length ? [route.duration, cost, record.conflicts] : ['—','—','—'];
+    for (const value of [label, statuses[route.status][0], ...values, record.ms]) {
+      tr.insertCell().textContent = value;
+    }
+  }
+  function download(data, type, extension) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data], { type }));
+    a.download = `dispatch.${extension}`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  byId('csv').onclick = () => download([Object.keys(rows[0]), ...rows.map(Object.values)]
+    .map(row => row.join(',')).join('\n'), 'text/csv', 'csv');
+  byId('json').onclick = () => download(JSON.stringify({ board, rows }, null, 2), 'application/json', 'json');
+  byId('results').showModal();
+};
+byId('dismiss').onclick = () => byId('results').close();
 
 function showSolution() {
   changeIndex = -1;
@@ -331,6 +448,9 @@ function render() {
       ? '当前顺序无法通过，试试 CBS 冲突搜索'
       : statuses[plan.status][1];
   let message = entry ? `${describe(entry)} · 预计第 ${entry.finish} 步完成` : hint;
+  if (schedule && !entry && plan === solution && independent?.conflicts[0]?.tick === tick) {
+    message = `第 ${tick} 步 · 已避开原路线上的冲突`;
+  }
   if (entry && tick === finishTick()) message = '全队已到站 · 可继续追加订单';
   if (clash) {
     message = `第 ${clash.tick} 步 · ${clash.first + 1} 号与 ${clash.second + 1} 号${clash.swap ? '相向对穿' : '占用同一格'}`;
