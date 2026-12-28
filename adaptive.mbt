@@ -55,8 +55,10 @@ pub fn plan_adaptive(
     if strategy == "reverse" {
       order.rev_in_place()
     } else if strategy == "longest" {
-      // Give the least flexible trips first choice of the bottlenecks.
-      if jobs.length() <= 2 ||
+      // With per-tick search, preserve the CBS budget when both orders
+      // have failed. An extra pass can otherwise consume the fallback.
+      if (!safe_intervals && best is None) ||
+        jobs.length() <= 2 ||
         (best is Some((route, _)) && route.duration == root.duration) {
         break
       }

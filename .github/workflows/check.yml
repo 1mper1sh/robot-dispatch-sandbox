@@ -34,7 +34,7 @@ jobs:
           node scripts/check.mjs
           node scripts/offline.mjs
           moon package --list
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: robot-dispatch
           path: dist/robot-dispatch.html
