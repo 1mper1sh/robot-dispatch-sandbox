@@ -1,5 +1,7 @@
 # Robot Dispatch Sandbox · 多机器人调度沙盘
 
+**[在线打开调度沙盘](https://1mper1sh.github.io/robot-dispatch-sandbox/)**　·　[算法对决](https://1mper1sh.github.io/robot-dispatch-sandbox/#race)　·　[卸货让位](https://1mper1sh.github.io/robot-dispatch-sandbox/#yield)　·　[64 车仓库](https://1mper1sh.github.io/robot-dispatch-sandbox/#fleet-64)
+
 四台车刚出发，仓库中间的通道就封了。车要怎么绕？过几步又来了一单，派哪台车去，才能让全队早点收工？
 
 用 MoonBit 规划多车路线、检查冲突和分派新任务。浏览器运行编译成 JavaScript 的同一套算法。你可以逐步回放，也可以在车走到一半时封路或加单。
@@ -8,7 +10,13 @@
 
 ## 打开沙盘
 
-登录 GitHub 后，打开 [最近一次成功的构建](https://github.com/1mper1sh/robot-dispatch-sandbox/actions/workflows/check.yml?query=branch%3Amain+is%3Asuccess)，点进运行记录，在页面下方的 **Artifacts** 下载 `robot-dispatch`。解压后用浏览器打开 `robot-dispatch.html`，可以离线运行。
+从[算法对决](https://1mper1sh.github.io/robot-dispatch-sandbox/#race)开始，点播放。第 10 步右边的车已经到齐，左边还需要 3 步。点「首次分歧」回到第 1 步，看看两边的 2 号车各往哪儿走。把一侧换成独立寻路，遇到冲突时回放会自动暂停。两组都有无冲突路线时，界面按较慢一组的完工步数计算节省比例。
+
+[卸货让位](https://1mper1sh.github.io/robot-dispatch-sandbox/#yield)里，2 号车正停在卸货点。左边的 1 号车取货后一直等到第 8 步。右边的 2 号车往下让了一格，1 号车第 2 步就送到了。也可以直接看[临时封路和派单](https://1mper1sh.github.io/robot-dispatch-sandbox/#reroute)或[停机后重派订单](https://1mper1sh.github.io/robot-dispatch-sandbox/#outage)。
+
+在单屏地图上点「编辑地图」，可以调整货架和车辆位置。「保存场景」会把地图、起终点和策略存成 JSON。「导入 JSON」也能读取「对比策略」导出的文件，按原场景重新计算。网页导入支持 1 到 64 台车，文件上限 2 MB。动态调度的事件和连续取送的订单另由预设提供。
+
+需要离线演示时，登录 GitHub 后打开 [最近一次成功的构建](https://github.com/1mper1sh/robot-dispatch-sandbox/actions/workflows/check.yml?query=branch%3Amain+is%3Asuccess)，点进运行记录，在页面下方的 **Artifacts** 下载 `robot-dispatch`。解压后用浏览器打开 `robot-dispatch.html`，可以离线运行。
 
 先点「动态调度」→「播放示例」。四台车原定第 10 步到齐。第 2 步，F4 封路，车辆从当时的位置绕行，完工时间推迟到第 14 步。第 10 步，A1 新增一单。这时 2 号车和 4 号车都已空闲，派 2 号车要到第 20 步才能收工，派 4 号车仍能在第 14 步收工。
 
