@@ -118,14 +118,10 @@ fn reversed_in_corridor(board : Board, a : Job, b : Job) -> Bool {
 }
 
 ///|
-/// Each node contains shortest paths under its own restrictions, so its
-/// makespan bounds all descendants. Split the first conflict on both robots.
-/// The first collision-free node removed from the queue is therefore optimal.
-fn cbs(
+fn independent_root(
   board : Board,
   jobs : Array[Job],
-  budget : Int32,
-  trace : Array[Revision]?,
+  pool : SearchBudget,
 ) -> Plan {
   let goals : Map[Int32, Bool] = Map([])
   for i, job in jobs {
@@ -134,7 +130,6 @@ fn cbs(
     }
     goals[job.goal] = true
   }
-  let pool : SearchBudget = { remaining: budget, }
   let empty = Reservations::new()
   let paths = []
   for i, job in jobs {
@@ -152,6 +147,37 @@ fn cbs(
   if reversed_in_corridor(board, jobs[first.first], jobs[first.second]) {
     return failure("impossible", None)
   }
+  root
+}
+
+///|
+fn cbs(
+  board : Board,
+  jobs : Array[Job],
+  budget : Int32,
+  trace : Array[Revision]?,
+) -> Plan {
+  let pool : SearchBudget = { remaining: budget, }
+  let root = independent_root(board, jobs, pool)
+  if root.status != "collision" {
+    return root
+  }
+  resolve_conflicts(board, jobs, root, pool, trace, false)
+}
+
+///|
+/// Nodes are ordered by makespan. Keep the original tie breaking for Cbs.
+/// Adaptive planning caches exact wall distances on the first replan per car.
+fn resolve_conflicts(
+  board : Board,
+  jobs : Array[Job],
+  root : Plan,
+  pool : SearchBudget,
+  trace : Array[Revision]?,
+  cache_distances : Bool,
+) -> Plan {
+  let empty = Reservations::new()
+  let tables : Map[Int32, Array[Int32]] = Map([])
   let tree : Array[Branch] = [{ plan: root, parent: -1, robot: -1, }]
   let queue = @priority_queue.PriorityQueue([
     (-root.duration, -root.conflicts.length(), 0),
@@ -175,7 +201,15 @@ fn cbs(
     for robot in [clash.first, clash.second] {
       let job = jobs[robot]
       let bans = restrictions(tree, index, robot, job.goal)
-      let (status, path) = find_path(board, job, empty, pool, bans~)
+      let distances = if cache_distances {
+        if !tables.contains(robot) {
+          tables[robot] = board.distances_to(job.goal)
+        }
+        tables.get(robot)
+      } else {
+        None
+      }
+      let (status, path) = find_path(board, job, empty, pool, bans~, distances?)
       // Dropping an unresolved branch could silently sacrifice optimality.
       if status == "budget" {
         return failure("budget", None)

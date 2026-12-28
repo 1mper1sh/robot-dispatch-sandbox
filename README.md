@@ -38,6 +38,16 @@ node scripts/offline.mjs
 
 `moon run` 会打印十字路口两套轨迹和校验结果。最后两条命令生成 `dist/robot-dispatch.html`。开发网页时也可以在构建后运行 `python3 -m http.server 8000 --directory web`，访问 `http://localhost:8000`。
 
+## 自适应规划（仓库源码）
+
+```moonbit
+let result = @dispatch.plan_adaptive(5, 2, [5, 6, 8, 9], [
+  { start: 0, goal: 4 }, { start: 4, goal: 0 },
+])
+```
+
+先看 `result.plan.status`。`ok` 表示找到了无冲突路线，`optimal` 为真表示已证明全队完工时间最短。`lower_bound` 记录单车最短路中最长的用时，独立规划未成功时为 `None`。`strategy` 记录独立路线、正序预约、倒序预约或 CBS（`independent`、`forward`、`reverse`、`cbs`）。`states` 统计已使用的低层搜索状态。默认 `budget=50000`，所有阶段共用，两次预约各最多取总预算的五分之一。优先复用安全路线，若预约结果达到下界便直接返回。其余情况继续 CBS，按需缓存终点的静态距离。预算耗尽时保留已有可行方案并标记 `optimal=false`，没有可用路线时返回 `budget`。可选的 `trace` 只记录成功的 CBS 分支。
+
 ## 在 MoonBit 中使用
 
 [Mooncakes 包](https://mooncakes.io/docs/1mper1sh/dispatch) 从 v0.2.0 起支持用 `dispatch_next` 处理封路和新订单，用 `Cbs` 规划多车路线，用 `trace` 查看每次改路的原因。原来使用 v0.1.0 的双车示例可以照常运行，`Joint` 现在使用联合 A*。

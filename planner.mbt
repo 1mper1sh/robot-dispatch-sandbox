@@ -43,17 +43,11 @@ pub fn plan(
   guard make_board(width, height, walls) is Some(board) else {
     return failure("invalid", None)
   }
-  if budget < 1 || jobs.is_empty() || (mode == Joint && jobs.length() != 2) {
+  if mode == Joint && jobs.length() != 2 {
     return failure("invalid", None)
   }
-  let occupied : Map[Int32, Bool] = Map([])
-  for i, job in jobs {
-    if !board.open(job.start) ||
-      !board.open(job.goal) ||
-      occupied.contains(job.start) {
-      return failure("invalid", Some(i))
-    }
-    occupied[job.start] = true
+  if validate_jobs(board, jobs, budget) is Some(error) {
+    return error
   }
   if mode == Cbs {
     return cbs(board, jobs, budget, trace)
@@ -132,4 +126,21 @@ test "priority failure does not prove impossibility" {
   assert_eq(plan(5, 2, walls, jobs, Joint).duration, 6)
   assert_eq(plan(5, 1, [], jobs, Joint).status, "impossible")
   assert_eq(plan(5, 2, walls, jobs, Joint, budget=2).status, "budget")
+}
+
+///|
+fn validate_jobs(board : Board, jobs : Array[Job], budget : Int32) -> Plan? {
+  if budget < 1 || jobs.is_empty() {
+    return Some(failure("invalid", None))
+  }
+  let occupied : Map[Int32, Bool] = Map([])
+  for i, job in jobs {
+    if !board.open(job.start) ||
+      !board.open(job.goal) ||
+      occupied.contains(job.start) {
+      return Some(failure("invalid", Some(i)))
+    }
+    occupied[job.start] = true
+  }
+  None
 }

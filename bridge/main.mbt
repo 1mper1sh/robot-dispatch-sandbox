@@ -35,6 +35,15 @@ pub fn solve(input : String) -> String {
     )
     return @json.ToJson::to_json(result).stringify()
   }
+  if request.mode == "adaptive" {
+    let result = @dispatch.plan_adaptive(
+      request.width,
+      request.height,
+      request.walls,
+      jobs,
+    )
+    return @json.ToJson::to_json(result).stringify()
+  }
   let mode : @dispatch.Mode = match request.mode {
     "independent" => Independent
     "reserved" => Reserved

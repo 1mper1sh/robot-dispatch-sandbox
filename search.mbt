@@ -77,6 +77,7 @@ fn find_path(
   reserved : Reservations,
   budget : SearchBudget,
   bans? : Bans,
+  distances? : Array[Int32],
 ) -> (String, Array[Int32]) {
   if job.start == job.goal && !reserved.can_park(job.goal, 0) {
     return ("priority", [])
@@ -136,7 +137,11 @@ fn find_path(
         budget.remaining -= 1
       }
       reached[target] = (tick, key)
-      queue.push((-(tick + board.distance(next, job.goal)), tick, next))
+      let remaining = match distances {
+        Some(table) => table[next]
+        None => board.distance(next, job.goal)
+      }
+      queue.push((-(tick + remaining), tick, next))
     }
   }
   (if reserved.parked.is_empty() { "impossible" } else { "priority" }, [])
