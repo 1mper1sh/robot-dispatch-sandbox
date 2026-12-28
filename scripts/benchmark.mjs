@@ -35,6 +35,36 @@ function validate(scene, plan) {
   }
 }
 
+// Independent check of the two robots in the maze's disputed corridor.
+// Explore every reachable pair of positions with all other robots removed.
+function pairCanFinish({ width, height, starts, goals, walls }, i, j) {
+  const size = width * height;
+  const blocked = new Set(walls);
+  const moves = Array.from({ length: size }, (_, cell) => {
+    const options = [cell, cell - width, cell + width];
+    if (cell % width > 0) options.push(cell - 1);
+    if (cell % width < width - 1) options.push(cell + 1);
+    return options.filter(next => next >= 0 && next < size && !blocked.has(next));
+  });
+  const queue = [starts[i] * size + starts[j]];
+  const seen = new Uint8Array(size * size);
+  seen[queue[0]] = 1;
+  for (let head = 0; head < queue.length; head++) {
+    const a = Math.floor(queue[head] / size);
+    const b = queue[head] % size;
+    if (a === goals[i] && b === goals[j]) return true;
+    for (const u of a === goals[i] ? [a] : moves[a]) {
+      for (const v of b === goals[j] ? [b] : moves[b]) {
+        const key = u * size + v;
+        if (u === v || (u === b && v === a) || seen[key]) continue;
+        seen[key] = 1;
+        queue.push(key);
+      }
+    }
+  }
+  return false;
+}
+
 function measure(scene, mode) {
   const input = JSON.stringify({ ...scene, mode, safe_intervals: variant !== 'timed' });
   const start = performance.now();
@@ -42,7 +72,7 @@ function measure(scene, mode) {
   const ms = performance.now() - start;
   const plan = result.plan ?? result;
   if (plan.status === 'ok') validate(scene, plan);
-  else assert.equal(plan.status, 'budget');
+  else assert(['budget', 'impossible'].includes(plan.status));
   if (mode === 'adaptive') {
     assert(result.states <= scene.budget);
     if (plan.status === 'ok') assert(plan.duration >= result.lower_bound);
@@ -59,6 +89,12 @@ for (const line of data.trim().split('\n')) {
     const scene = { ...input, budget, starts: input.starts.slice(0, cars), goals: input.goals.slice(0, cars) };
     const cbs = measure(scene, 'cbs');
     const { result, plan, ms } = measure(scene, 'adaptive');
+    if (name === 'maze-32-32-2' && group === 'even' && number === 21 && cars === 16) {
+      assert.equal(pairCanFinish(scene, 9, 14), false);
+      assert.equal(plan.status, 'impossible');
+    } else {
+      assert.notEqual(plan.status, 'impossible');
+    }
     if (cbs.plan.status === 'ok' && result.optimal) assert.equal(plan.duration, cbs.plan.duration);
     rows.push({ name, group, number, cars, budget, cbs: cbs.plan.status, cbs_ms: cbs.ms,
       cbs_steps: cbs.plan.duration, adaptive: plan.status, adaptive_ms: ms,
@@ -73,5 +109,5 @@ writeFileSync(`${prefix}.csv`, csv.join('\n') + '\n');
 console.table([...new Set(rows.map(row => row.name)), 'all'].map(name => {
   const subset = rows.filter(row => name === 'all' || row.name === name);
   return { name, cases: subset.length, cbs: subset.filter(r => r.cbs === 'ok').length,
-    adaptive: subset.filter(r => r.adaptive === 'ok').length, optimal: subset.filter(r => r.optimal).length };
+    adaptive: subset.filter(r => r.adaptive === 'ok').length, impossible: subset.filter(r => r.adaptive === 'impossible').length, optimal: subset.filter(r => r.optimal).length };
 }));

@@ -462,7 +462,7 @@ function compute() {
     ? JSON.parse(solve(JSON.stringify({ ...board, mode: 'independent' }))) : null;
   byId('proof').hidden = !independent;
   if (independent) {
-    const names = { independent: '独立寻路', forward: '正序预约', reverse: '倒序预约', cbs: 'CBS' };
+    const names = { independent: '独立寻路', forward: '正序预约', reverse: '倒序预约', longest: '长路线优先', cbs: 'CBS' };
     const verdict = schedule.optimal ? '已确认最短' : '已找到可行路线，最优性未知';
     const changed = solution.paths.flatMap((path, i) =>
       path.join() === independent.paths[i].join() ? [] : [i + 1]);
@@ -610,6 +610,9 @@ function render() {
   let message = entry ? `${describe(entry)} · 预计第 ${entry.finish} 步完成` : hint;
   if (schedule && !entry && plan === solution && independent?.conflicts[0]?.tick === tick) {
     message = `第 ${tick} 步 · 已避开原路线上的冲突`;
+  }
+  if (!entry && !batch && schedule?.strategy === 'corridor') {
+    message = '两车必须在单行窄道中交换顺序，终点之间没有岔路，也无法绕行';
   }
   if (entry && tick === finishTick()) message = '全队已到站 · 可继续追加订单';
   if (clash) {

@@ -11,7 +11,7 @@ pub struct Schedule {
 }
 
 ///|
-/// Try both reservation orders before CBS. A safe fallback has status "ok"
+/// Try input, reversed and longest-first reservation orders before CBS. A safe fallback has status "ok"
 /// and optimal=false when the remaining budget cannot prove a minimum.
 /// The optional trace contains only revisions on a winning CBS branch.
 pub fn plan_adaptive(
@@ -50,20 +50,37 @@ pub fn plan_adaptive(
   }
   let bound = Some(root.duration)
   let mut best : (Plan, String)? = None
-  for reverse in [false, true] {
+  let order = Array::makei(jobs.length(), i => i)
+  for strategy in ["forward", "reverse", "longest"] {
+    if strategy == "reverse" {
+      order.rev_in_place()
+    } else if strategy == "longest" {
+      // Give the least flexible trips first choice of the bottlenecks.
+      if jobs.length() <= 2 ||
+        (best is Some((route, _)) && route.duration == root.duration) {
+        break
+      }
+      order.sort_by((a, b) => {
+        let delta = root.paths[b].length() - root.paths[a].length()
+        if delta == 0 {
+          a - b
+        } else {
+          delta
+        }
+      })
+    }
     let allowance = pool.remaining.min(budget / 5)
     let pass : SearchBudget = { remaining: allowance, }
     let attempt = try_order(
       board,
       jobs,
       root.paths,
-      reverse,
+      order,
       pass,
       safe_intervals,
     )
     pool.remaining -= allowance - pass.remaining
     if attempt is Some(candidate) {
-      let strategy = if reverse { "reverse" } else { "forward" }
       if best is Some((previous, _)) &&
         route_score(previous) <= route_score(candidate) {
         continue
@@ -73,6 +90,9 @@ pub fn plan_adaptive(
   }
   if best is Some((candidate, strategy)) && candidate.duration == root.duration {
     return report(candidate, strategy, bound, true)
+  }
+  if best is None && crossed_corridor(board, jobs, root.paths, pool) {
+    return report(failure("impossible", None), "corridor", bound, false)
   }
   let result = resolve_conflicts(board, jobs, root, pool, trace, true)
   if result.status == "budget" && best is Some((candidate, strategy)) {
@@ -86,14 +106,13 @@ fn try_order(
   board : Board,
   jobs : Array[Job],
   independent : Array[Array[Int32]],
-  reverse : Bool,
+  order : Array[Int32],
   pool : SearchBudget,
   safe_intervals : Bool,
 ) -> Plan? {
   let busy = Reservations::new()
-  let paths = []
-  for i in 0..<jobs.length() {
-    let index = if reverse { jobs.length() - i - 1 } else { i }
+  let paths = independent.copy()
+  for index in order {
     let original = independent[index]
     let path = if can_reuse(busy, original) {
       original
@@ -108,11 +127,8 @@ fn try_order(
       }
       rerouted
     }
-    paths.push(path)
+    paths[index] = path
     busy.add(path)
-  }
-  if reverse {
-    paths.rev_in_place()
   }
   let result = summarize(board, jobs, paths)
   if result.status == "ok" {
@@ -181,4 +197,76 @@ fn route_score(plan : Plan) -> (Int32, Int64) {
     total += (path.length() - 1).to_int64()
   }
   (plan.duration, total)
+}
+
+///|
+/// Both shortest paths cross the other goal. If the segment between
+/// goals has no side cell and no bypass, reaching both goals requires
+/// reversing the robots' order. Neither robot may leave its own goal.
+fn crossed_corridor(
+  board : Board,
+  jobs : Array[Job],
+  paths : Array[Array[Int32]],
+  pool : SearchBudget,
+) -> Bool {
+  let owners : Map[Int32, Int32] = Map([])
+  for i, job in jobs {
+    owners[job.goal] = i
+  }
+  for i, path in paths {
+    for step, cell in path {
+      guard owners.get(cell) is Some(j) &&
+        j > i &&
+        paths[j].contains(jobs[i].goal) else {
+        continue
+      }
+      let mut narrow = true
+      for k in (step + 1)..<(path.length() - 1) {
+        // moves includes waiting in the current cell.
+        if board.moves(path[k]).length() != 3 {
+          narrow = false
+          break
+        }
+      }
+      if !narrow {
+        continue
+      }
+      // Remove the first edge of the segment. A flood fill from this
+      // endpoint must exhaust its component before we can certify the cut.
+      let neighbor = path[step + 1]
+      let queue = [cell]
+      let seen = Array::make(board.free.length(), false)
+      seen[cell] = true
+      let mut head = 0
+      while head < queue.length() && !seen[neighbor] {
+        if pool.remaining == 0 {
+          return false
+        }
+        pool.remaining -= 1
+        let current = queue[head]
+        head += 1
+        for next in board.moves(current) {
+          if seen[next] || (current == cell && next == neighbor) {
+            continue
+          }
+          queue.push(next)
+          seen[next] = true
+        }
+      }
+      if !seen[neighbor] {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
+test "crossed goals need a genuine cut without a passing bay" {
+  let jobs : Array[Job] = [{ start: 0, goal: 3, }, { start: 4, goal: 1, }]
+  let trapped = plan_adaptive(5, 2, [5, 7, 8, 9], jobs)
+  assert_eq(trapped.strategy, "corridor")
+  assert_eq(trapped.plan.status, "impossible")
+  assert_eq(plan_adaptive(5, 2, [5, 6, 8, 9], jobs).plan.status, "ok")
+  assert_eq(plan_adaptive(5, 2, [], jobs).plan.status, "ok")
 }
