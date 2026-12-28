@@ -10,4 +10,4 @@ license = "MIT"
 
 keywords = [ "mapf", "robotics", "pathfinding" ]
 
-description = "Multi-robot grid planning with CBS, joint A*, dynamic dispatch and independent trajectory validation."
+description = "Adaptive multi-robot pathfinding with CBS, joint A*, pickup and delivery dispatch, outage recovery and trajectory validation."
