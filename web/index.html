@@ -24,6 +24,8 @@
           <div id="scenes"></div>
           <button id="live" aria-pressed="false">动态调度</button>
           <button id="queue" aria-pressed="false">连续取送</button>
+          <button id="duel" aria-pressed="false">算法对决</button>
+          <button id="dockDemo" aria-pressed="false">卸货让位</button>
           <button id="edit" aria-pressed="false">编辑地图</button>
           <button id="reset" disabled>还原</button>
           <div id="tools" hidden>
@@ -38,6 +40,18 @@
         </nav>
         <div class="stage">
           <canvas aria-label="机器人位置、规划轨迹和冲突点"></canvas>
+          <div id="lanes" hidden>
+            <section class="lane">
+              <div class="laneTitle"><b>A</b><select id="modeA" aria-label="A 组策略"></select><strong id="scoreA"></strong></div>
+              <div class="laneMap"><canvas id="mapA" aria-label="A 组路线"></canvas></div>
+              <div class="laneInfo"><span id="stateA"></span><span id="statsA"></span></div>
+            </section>
+            <section class="lane">
+              <div class="laneTitle"><b>B</b><select id="modeB" aria-label="B 组策略"></select><strong id="scoreB"></strong></div>
+              <div class="laneMap"><canvas id="mapB" aria-label="B 组路线"></canvas></div>
+              <div class="laneInfo"><span id="stateB"></span><span id="statsB"></span></div>
+            </section>
+          </div>
           <div id="camera" hidden>
             <select id="fleetCount" aria-label="仓库车数">
               <option value="16">16 车</option><option value="32">32 车</option><option value="64">64 车</option>
@@ -47,6 +61,10 @@
           </div>
           <div id="message" role="status"></div>
         </div>
+        <section id="verdict" hidden>
+          <strong id="summary"></strong>
+          <div class="actions"><button id="divergence"></button><button id="clash">定位冲突</button><button id="exitDuel">返回单屏</button></div>
+        </section>
         <section id="proof" hidden>
           <div><strong id="decision"></strong><p id="explanation"></p></div>
           <div class="actions" id="compareRoutes">

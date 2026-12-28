@@ -1,10 +1,20 @@
 import assert from 'node:assert/strict';
+import { comparePlans } from '../web/duel.mjs';
 import { solve } from '../web/engine.js';
 import { createShift, demoShift, applyEvent, positions, atTick } from '../web/live.mjs';
 import { scenes, orders, fleet } from '../web/scenes.mjs';
 
 const run = (scene, mode = scene.mode) => JSON.parse(solve(JSON.stringify({...scene, mode})));
 const [warehouse, crossing, bay, large] = scenes;
+const duel = comparePlans(warehouse, ['reserved', 'adaptive'], solve, false);
+assert.deepEqual(duel.difference, { tick: 1, robot: 1 });
+assert.deepEqual(duel.plans.map(plan => plan.duration), [13, 10]);
+assert.equal(duel.duration, 13);
+assert.equal(comparePlans(bay, ['reserved', 'joint'], solve, false).difference, null);
+assert.deepEqual(comparePlans(crossing, ['independent', 'adaptive'], solve, false).collisions, [2]);
+const dockDemo = comparePlans(warehouse, ['reserved', 'adaptive'], solve, true);
+assert.deepEqual(dockDemo.plans.map(plan => plan.completed), [0, 1]);
+assert.equal(dockDemo.difference.tick, 2);
 const baseline = run(large, 'independent');
 assert.deepEqual(baseline.conflicts, [{ tick: 146, first: 9, second: 15, cell: 8681, swap: false }]);
 const adaptive = run(large);

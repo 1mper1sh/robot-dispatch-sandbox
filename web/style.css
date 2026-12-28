@@ -567,3 +567,46 @@ canvas.large:active { cursor: grabbing; }
 @media (max-width: 600px) { #queue { font-size: 12px; padding: 6px 5px; } }
 
 #fleetCount { padding: 4px; font-size: 12px; border-color: var(--line); }
+
+/* Two synchronized maps use the full width of the workspace. */
+#duel, #dockDemo { color: var(--accent); }
+main.paired { grid-template-columns: minmax(0, 1fr); }
+.paired :is(aside, #tools, #camera, #edit, #reset, #review, #proof, #message, .stage > canvas) {
+  display: none !important;
+}
+#lanes:not([hidden]) {
+  display: grid;
+  position: absolute;
+  inset: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.lane { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; }
+.lane + .lane { border-left: 1px solid #45535f; }
+.laneMap { position: relative; }
+.laneTitle, .laneInfo, #verdict:not([hidden]) {
+  display: flex;
+  align-items: center;
+  padding: 12px 20px;
+  gap: 10px;
+}
+.laneTitle b { color: #68dcff; font: bold 18px var(--mono); }
+.lane + .lane b, #verdict strong { color: var(--accent); }
+.laneTitle strong { margin-left: auto; font: 600 20px var(--mono); }
+.laneTitle select { border-color: #45535f; }
+.laneTitle select:disabled { appearance: none; background: transparent; border: none; opacity: 1; cursor: default; }
+.warning { color: #ff9989; }
+.laneInfo, #verdict:not([hidden]) { justify-content: space-between; flex-wrap: wrap; }
+.laneInfo { font-size: 13px; }
+.laneInfo span + span { color: var(--dim); }
+#verdict { border-top: 1px solid var(--line); background: #1c2629; }
+#verdict button { border-color: #45535f; font-size: 13px; }
+#verdict .actions { flex-wrap: wrap; }
+@media (max-width: 760px) {
+  .paired .workspace { grid-template-rows: auto clamp(480px, 62dvh, 740px) auto auto; }
+  #lanes:not([hidden]) { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr 1fr; }
+  .lane + .lane { border: none; border-top: 1px solid #45535f; }
+  .laneTitle, .laneInfo, #verdict:not([hidden]) { padding: 6px 10px; gap: 6px; font-size: 12px; }
+  .laneTitle strong { font-size: 16px; }
+  .laneTitle select, #verdict button { font-size: 12px; padding: 4px; }
+  #duel, #dockDemo { font-size: 12px; padding: 6px 5px; }
+}

@@ -1,3 +1,4 @@
+import { comparePlans, laneStatus } from './duel.mjs';
 import { solve } from './engine.js';
 import { createShift, demoShift, applyEvent, atTick } from './live.mjs';
 import { scenes, orders, fleet } from './scenes.mjs';
@@ -151,7 +152,7 @@ function showBids(entry) {
   }
 }
 
-const eventLabels = { assign: '接单', pickup: '取货', delivery: '送达', stop: '停机', resume: '恢复', requeue: '退回队列' };
+const eventLabels = { assign: '接单', pickup: '取货', delivery: '送达', stop: '停机', resume: '恢复', requeue: '退回队列', blocked: '目标被占用', yield: '主动让位' };
 function startBatch() {
   selectScene(0);
   sceneButtons[0].setAttribute('aria-pressed', false);
@@ -193,7 +194,8 @@ function showBatch(tick) {
     } else if (kind === 'pickup') {
       targets[robot] = orders[order].delivery;
       labels[robot] = `送货 · 单 ${order + 1}`;
-    } else if (kind === 'requeue') assigned--;
+    } else if (kind === 'blocked' || kind === 'yield') labels[robot] = eventLabels[kind];
+    else if (kind === 'requeue') assigned--;
     else {
       if (kind === 'delivery') completed++;
       labels[robot] = kind === 'stop' ? '停机' : '空闲';
@@ -242,12 +244,88 @@ function dispatchAt(cell) {
   showShift(shift.at(-1).tick);
 }
 
+let duel = null;
+const sides = ['A', 'B'];
+function closeDuel() {
+  duel = null;
+  document.querySelector('main').classList.remove('paired');
+  sceneButtons[sceneIndex].setAttribute('aria-pressed', true);
+  byId('lanes').hidden = byId('verdict').hidden = true;
+  byId('duel').setAttribute('aria-pressed', false);
+  byId('dockDemo').setAttribute('aria-pressed', false);
+}
+
+function startDuel(dockDemo) {
+  if (shift || batch) selectScene(0);
+  setEditing(false);
+  for (const side of sides) {
+    const picker = byId(`mode${side}`);
+    picker.replaceChildren();
+    picker.disabled = dockDemo;
+    if (dockDemo) {
+      picker.add(new Option(side === 'A' ? '原地等待' : '主动让位'));
+    } else {
+      for (const [mode, title] of modes) {
+        if (mode !== 'joint' || board.starts.length === 2) picker.add(new Option(title, mode));
+      }
+      picker.value = side === 'B' ? 'adaptive' : sceneIndex === 1 ? 'independent' : 'reserved';
+    }
+    picker.onchange = () => playMatch(false);
+  }
+  document.querySelector('main').classList.add('paired');
+  sceneButtons[sceneIndex].setAttribute('aria-pressed', !dockDemo);
+  byId('duel').setAttribute('aria-pressed', !dockDemo);
+  byId('dockDemo').setAttribute('aria-pressed', dockDemo);
+  byId('lanes').hidden = byId('verdict').hidden = false;
+  playMatch(dockDemo);
+}
+
+function playMatch(dockDemo) {
+  pause();
+  duel = comparePlans(board, sides.map(side => byId(`mode${side}`).value), solve, dockDemo);
+  byId('time').max = duel.duration;
+  byId('play').disabled = byId('time').disabled = !duel.duration;
+  byId('summary').textContent = duel.summary;
+  const diff = duel.difference;
+  byId('divergence').hidden = !diff;
+  if (diff) {
+    byId('divergence').textContent = `首次分歧 · 第 ${diff.tick} 步 · ${diff.robot + 1} 号车`;
+    byId('divergence').onclick = () => seek(diff.tick);
+  }
+  byId('clash').hidden = !duel.collisions.length;
+  byId('clash').onclick = () => seek(duel.collisions[0]);
+  sides.forEach((side, i) => {
+    const route = duel.plans[i];
+    const complete = route.status === 'ok';
+    byId(`score${side}`).textContent = complete ? `${route.duration} 步` :
+      route.status === 'horizon' ? '未送达' : statuses[route.status][0];
+    byId(`score${side}`).classList.toggle('warning', !complete);
+    const stats = byId(`stats${side}`);
+    if (dockDemo) stats.textContent = `观察 ${duel.duration} 步`;
+    else if (!route.paths.length) stats.textContent = '';
+    else stats.textContent = `等待 ${route.waits.reduce((a, b) => a + b, 0)} 步 · 冲突 ${route.conflicts.length} 次`;
+  });
+  seek(0);
+}
+byId('duel').onclick = () => startDuel(false);
+byId('dockDemo').onclick = () => startDuel(true);
+byId('exitDuel').onclick = () => {
+  closeDuel();
+  compute();
+};
+
 function finishTick() {
+  if (duel) return duel.duration;
   return shift ? shift.at(-1).finish : plan.duration;
 }
 
 function drawFrame() {
-  if (shift) {
+  if (duel) {
+    sides.forEach((side, i) => {
+      const route = duel.plans[i];
+      draw(byId(`map${side}`), duel.board, route, Math.min(time, route.duration), null);
+    });
+  } else if (shift) {
     const current = atTick(shift, time);
     draw(canvas, current.board, current.plan, time - current.tick, focus);
   } else {
@@ -269,6 +347,7 @@ function freshBoard(index) {
 }
 byId('fleetCount').onchange = () => selectScene(3);
 function selectScene(index) {
+  closeDuel();
   setLive(false);
   sceneIndex = index;
   setEditing(false);
@@ -516,6 +595,13 @@ function render() {
   byId('tick').textContent = `${tick} / ${finishTick()}`;
   byId('back').disabled = time <= 0;
   byId('next').disabled = time >= finishTick();
+  if (duel) {
+    sides.forEach((side, i) => {
+      byId(`state${side}`).textContent = laneStatus(duel.plans[i], tick, statuses);
+    });
+    drawFrame();
+    return;
+  }
   const clash = plan.conflicts.find((c) => c.tick >= tick) ?? plan.conflicts.at(-1);
   const hint =
     plan.status === 'priority' && board.starts.length > 2
@@ -569,6 +655,8 @@ function advance(now) {
   const elapsed = Math.max(0, Math.min(now - lastFrame, 120));
   lastFrame = now;
   const nextTime = time + (elapsed * Number(byId('speed').value)) / 650;
+  const collision = duel?.collisions.find(step => time < step && step <= nextTime);
+  if (collision !== undefined) return seek(collision);
   if (nextTime >= finishTick()) return seek(finishTick());
   const tick = Math.floor(time);
   time = nextTime;
@@ -607,4 +695,6 @@ const modeButtons = modes.map(([mode, label]) => {
   return option;
 });
 selectScene(0);
-new ResizeObserver(render).observe(canvas);
+const resize = new ResizeObserver(render);
+resize.observe(canvas);
+resize.observe(byId('mapA'));
