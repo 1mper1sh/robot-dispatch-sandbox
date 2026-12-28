@@ -48,6 +48,7 @@ pub fn run_shift(
   orders : Array[Order],
   horizon~ : Int32,
   outage? : Outage,
+  yield_idle~ : Bool = true,
   budget~ : Int32 = 50000,
 ) -> ShiftResult {
   let invalid : ShiftResult = {
@@ -83,6 +84,7 @@ pub fn run_shift(
   let active : Array[Int32?] = Array::make(starts.length(), None)
   let loaded = Array::make(starts.length(), false)
   let claimed = Array::make(orders.length(), false)
+  let blocked = Array::make(starts.length(), false)
   let mut completed = 0
   let mut suffix = starts.map(cell => [cell])
   let mut offset = 0
@@ -140,7 +142,7 @@ pub fn run_shift(
     // Keep the current plan until a whole replacement has been validated.
     for robot, job in jobs {
       let target = match active[robot] {
-        None => job.start
+        None => suffix[robot].last().unwrap()
         Some(id) =>
           if loaded[robot] {
             orders[id].delivery
@@ -159,10 +161,32 @@ pub fn run_shift(
       }
     }
     if reroute {
-      let next = plan_adaptive(width, height, walls, jobs, budget~).plan
+      // Conflicting destinations cannot be resolved by path search alone.
+      let blockers = []
+      for robot, job in jobs {
+        let shared = down != Some(robot) &&
+          jobs.any(other => other.start != job.start && other.goal == job.goal)
+        let occupied = shared && active[robot] is Some(_)
+        if occupied && !blocked[robot] {
+          events.push({ tick, kind: "blocked", robot, order: active[robot], })
+        }
+        blocked[robot] = occupied
+        if yield_idle && shared && active[robot] is None {
+          blockers.push(robot)
+        }
+      }
+      let next = if blockers.is_empty() {
+        plan_adaptive(width, height, walls, jobs, budget~).plan
+      } else {
+        plan_yield(board, walls, jobs, blockers, budget)
+      }
       if next.status == "ok" {
         suffix = next.paths
         offset = 0
+        for robot in blockers {
+          events.push({ tick, kind: "yield", robot, order: None, })
+        }
+        blocked.fill(false)
       } else {
         // Park blocked jobs at the end of their existing path for this tick.
         for robot, job in jobs {
@@ -221,6 +245,60 @@ pub fn run_shift(
 }
 
 ///|
+/// Try neighboring parking cells in stable order. Commit the changed goals
+/// only after the whole fleet has a safe route. All attempts share one budget.
+fn plan_yield(
+  board : Board,
+  walls : Array[Int32],
+  jobs : Array[Job],
+  blockers : Array[Int32],
+  budget : Int32,
+) -> Plan {
+  let mut remaining = budget
+  for turn in 0..<4 {
+    let candidate = jobs.copy()
+    let mut ready = true
+    for robot in blockers {
+      let start = jobs[robot].start
+      let spaces = board
+        .moves(start)
+        .filter(cell => {
+          !candidate.any(job => job.start == cell || job.goal == cell)
+        })
+      if spaces.is_empty() {
+        ready = false
+        break
+      }
+      if blockers.length() == 1 && turn >= spaces.length() {
+        return failure("priority", None)
+      }
+      candidate[robot] = { start, goal: spaces[turn % spaces.length()], }
+    }
+    if !ready {
+      continue
+    }
+    let result = plan_adaptive(
+      board.width,
+      board.free.length() / board.width,
+      walls,
+      candidate,
+      budget=remaining,
+    )
+    if result.plan.status == "ok" {
+      for robot in blockers {
+        jobs[robot] = candidate[robot]
+      }
+      return result.plan
+    }
+    remaining -= result.states
+    if remaining <= 0 {
+      return result.plan
+    }
+  }
+  failure("priority", None)
+}
+
+///|
 test "a failure before pickup requeues the urgent job without moving the stopped car" {
   let order : Order = { release: 0, pickup: 2, delivery: 7, priority: 1, }
   let result = run_shift(5, 2, [], [0, 4], [order], horizon=20, outage={
@@ -254,4 +332,36 @@ test "a loaded robot resumes with its cargo and servicing respects priority" {
   assert_eq(cutoff.status, "horizon")
   assert_eq(cutoff.completed, 0)
   assert_eq(run_shift(5, 1, [4], [0], [normal], horizon=8).status, "invalid")
+}
+
+///|
+test "yield an occupied dock, or wait safely while its occupant is offline" {
+  let order : Order = { release: 0, pickup: 1, delivery: 2, priority: 1, }
+  let shift = run_shift(3, 2, [], [0, 2], [order], horizon=50)
+  assert_eq(shift.paths, [[0, 1, 2], [2, 2, 5]])
+  assert_eq(shift.completed, 1)
+  assert_eq(shift.events.map(e => e.kind), [
+    "assign", "pickup", "blocked", "yield", "delivery",
+  ])
+  let parked = run_shift(
+    3,
+    2,
+    [],
+    [0, 2],
+    [order],
+    horizon=50,
+    yield_idle=false,
+  )
+  assert_eq(parked.status, "horizon")
+  assert_eq(parked.events.length(), 3)
+  let stopped = run_shift(3, 2, [], [0, 2], [order], horizon=50, outage={
+    robot: 1,
+    start: 1,
+    end: 4,
+  })
+  assert_eq(stopped.paths[1], [2, 2, 2, 2, 2, 5])
+  assert_eq(stopped.completed, 1)
+  let no_space = run_shift(3, 1, [], [0, 2], [order], horizon=6)
+  assert_eq(no_space.status, "horizon")
+  assert_eq(no_space.paths[1], [2, 2, 2, 2, 2, 2, 2])
 }

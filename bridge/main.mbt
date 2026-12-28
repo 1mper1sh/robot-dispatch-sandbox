@@ -12,6 +12,7 @@ priv struct Request {
   orders : Array[@dispatch.Order]?
   outage : @dispatch.Outage?
   horizon : Int32?
+  yield_idle : Bool?
   budget : Int32?
   safe_intervals : Bool?
 }
@@ -35,6 +36,8 @@ pub fn solve(input : String) -> String {
       orders,
       horizon~,
       outage?=request.outage,
+      yield_idle=request.yield_idle.unwrap_or(true),
+      budget=request.budget.unwrap_or(50000),
     )
     return @json.ToJson::to_json(result).stringify()
   }

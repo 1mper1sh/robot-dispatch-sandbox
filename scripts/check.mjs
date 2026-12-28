@@ -225,6 +225,16 @@ for (const outage of [undefined, { robot: 0, start: 1, end: 18 }]) {
   }
 }
 
+// Two independent aisles must clear both docks in the same safe plan.
+const docks = {
+  width: 3, height: 5, walls: [6, 7, 8], starts: [0, 12, 2, 14], goals: [], horizon: 12,
+  orders: [1, 13].map(pickup => ({ pickup, delivery: pickup + 1, release: 0, priority: 1 })),
+};
+const cleared = run(docks, 'shift');
+assert.deepEqual(cleared.paths, [[0, 1, 2], [12, 13, 14], [2, 2, 5], [14, 14, 11]]);
+assert.equal(cleared.completed, 2);
+assert.equal(run({ ...docks, yield_idle: false }, 'shift').completed, 0);
+
 const waves = Array.from({ length: 20 }, (_, wave) =>
   orders.map(order => ({ ...order, release: wave * 70 + order.release }))).flat();
 const longShift = run({ ...warehouse, orders: waves, horizon: 1400 }, 'shift');
