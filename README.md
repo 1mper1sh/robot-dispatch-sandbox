@@ -104,3 +104,22 @@ moon package --list
 动态示例的测试逐步核对车辆位置、格子占用、相向换位和封路生效时间，并验证延后派单、解封及无解操作的回退。每个新订单只指定一个终点。仿真按离散步推进，每次调度只处理当时已知的任务。
 
 时空预约的思路参考 David Silver 的 [Cooperative Pathfinding](https://ocs.aaai.org/Papers/AIIDE/2005/AIIDE05-020.pdf)。代码采用 [MIT 许可](LICENSE)。
+
+## 复跑 600 组多车测试
+
+从 [Moving AI MAPF](https://www.movingai.com/benchmarks/mapf/index.html) 下载下表每张地图的 `.map.zip`、`.map-scen-random.zip` 和 `.map-scen-even.zip` 到同一目录。脚本用 Python 3 读取原始压缩包，保留每个场景前 4、8、16 对起终点，按本库的四方向移动和到站停车规则规划。每次调用共用 50,000 个低层状态，反向距离表与冲突检查只计入耗时。每条成功路线都由独立 JS 校验器逐步检查。
+
+```sh
+sh scripts/build.sh
+node scripts/benchmark.mjs /path/to/archives results
+```
+
+| 地图 | 案例 | CBS 成功 | 自适应成功 | 自适应确认最优 |
+| --- | ---: | ---: | ---: | ---: |
+| `empty-16-16` | 150 | 150 | 150 | 150 |
+| `random-32-32-20` | 150 | 147 | 149 | 149 |
+| `maze-32-32-2` | 150 | 66 | 97 | 95 |
+| `warehouse-10-20-10-2-1` | 150 | 113 | 139 | 139 |
+| 合计 | 600 | 476 | 535 | 533 |
+
+`results.csv` 和 `results.json` 记录每组的状态、耗时和步数，以及自适应方案的总行程用时、搜索状态数、策略、下界与最优性。两种算法都完成的 476 组完工时间相同。迷宫 even 第 16 组的 4 车与 8 车方案均为 84 步，预算内只确认可行。另有 65 组用尽预算仍未得到路线。不同车数共享部分起终点，表中数字只描述这组场景。
