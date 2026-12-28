@@ -9,6 +9,10 @@ priv struct Request {
   goals : Array[Int32]
   mode : String
   order : Int32?
+  orders : Array[@dispatch.Order]?
+  outage : @dispatch.Outage?
+  horizon : Int32?
+  budget : Int32?
 }
 
 ///|
@@ -17,6 +21,21 @@ pub fn solve(input : String) -> String {
   let invalid = "{\"status\":\"invalid\"}"
   let request : Request = @json.from_json(@json.parse(input)) catch {
     _ => return invalid
+  }
+  if request.mode == "shift" {
+    guard request.orders is Some(orders) && request.horizon is Some(horizon) else {
+      return invalid
+    }
+    let result = @dispatch.run_shift(
+      request.width,
+      request.height,
+      request.walls,
+      request.starts,
+      orders,
+      horizon~,
+      outage?=request.outage,
+    )
+    return @json.ToJson::to_json(result).stringify()
   }
   if request.starts.length() != request.goals.length() {
     return invalid
@@ -41,6 +60,7 @@ pub fn solve(input : String) -> String {
       request.height,
       request.walls,
       jobs,
+      budget=request.budget.unwrap_or(50000),
     )
     return @json.ToJson::to_json(result).stringify()
   }

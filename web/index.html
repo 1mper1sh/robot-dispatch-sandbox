@@ -23,6 +23,7 @@
         <nav aria-label="地图场景">
           <div id="scenes"></div>
           <button id="live" aria-pressed="false">动态调度</button>
+          <button id="queue" aria-pressed="false">连续取送</button>
           <button id="edit" aria-pressed="false">编辑地图</button>
           <button id="reset" disabled>还原</button>
           <div id="tools" hidden>
@@ -87,6 +88,12 @@
         </div>
       </section>
       <aside>
+        <section id="batch" hidden>
+          <h2>连续取送 <span id="progress"></span></h2>
+          <label><input type="checkbox" id="failure" checked /> 1 号车在第 1 至 18 步停机</label>
+          <p id="throughput"></p>
+          <div id="history"></div>
+        </section>
         <section id="dispatch" hidden>
           <h2>调度记录<button id="demo">播放示例</button></h2>
           <div id="events"></div>

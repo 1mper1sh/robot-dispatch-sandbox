@@ -1,6 +1,6 @@
 import { solve } from './engine.js';
 import { createShift, demoShift, applyEvent, atTick } from './live.mjs';
-import { scenes } from './scenes.mjs';
+import { scenes, orders } from './scenes.mjs';
 import { colors, draw, layout } from './map.mjs';
 
 const byId = (id) => document.getElementById(id);
@@ -73,10 +73,15 @@ canvas.onpointermove = event => {
   drawFrame();
 };
 let changeIndex = -1;
+let batch = null;
 let shift = null;
 let liveTool = null;
 
 function setLive(active) {
+  batch = null;
+  byId('batch').hidden = true;
+  byId('reset').hidden = false;
+  byId('queue').setAttribute('aria-pressed', false);
   if (active) byId('proof').hidden = true;
   shift = active ? createShift(scenes[0], solve) : null;
   byId('live').setAttribute('aria-pressed', active);
@@ -144,6 +149,64 @@ function showBids(entry) {
     row.append(`${bid.robot + 1} 号车${picked ? ' · 已派单' : ''}`, value);
     byId('offers').append(row);
   }
+}
+
+const eventLabels = { assign: '接单', pickup: '取货', delivery: '送达', stop: '停机', resume: '恢复', requeue: '退回队列' };
+function startBatch() {
+  selectScene(0);
+  sceneButtons[0].setAttribute('aria-pressed', false);
+  byId('queue').setAttribute('aria-pressed', true);
+  byId('batch').hidden = false;
+  for (const id of ['staticModes', 'staticStats', 'edit', 'reset']) byId(id).hidden = true;
+  const outage = byId('failure').checked ? { robot: 0, start: 1, end: 18 } : undefined;
+  batch = JSON.parse(solve(JSON.stringify({ ...board, orders, outage, mode: 'shift', horizon: 100 })));
+  byId('history').replaceChildren();
+  for (const event of batch.events) {
+    const row = button('history', '', () => seek(event.tick), 'event');
+    const at = document.createElement('span');
+    at.textContent = `第 ${event.tick} 步`;
+    const order = orders[event.order];
+    const detail = order ? ` · ${order.priority > 1 ? '急' : ''}单 ${event.order + 1}` : '';
+    row.append(at, `${event.robot + 1} 号车${eventLabels[event.kind]}${detail}`);
+  }
+  byId('throughput').textContent = `${batch.duration} 步送达 ${batch.completed} 单 · 每百步 ${(100 * batch.completed / batch.duration).toFixed(1)} 单`;
+  showPlan({ ...batch, waits: [], conflicts: [] }, 0);
+}
+byId('queue').onclick = startBatch;
+byId('failure').onchange = startBatch;
+
+function showBatch(tick) {
+  const targets = batch.paths.map(path => path[tick]);
+  const labels = targets.map(() => '空闲');
+  let completed = 0;
+  let assigned = 0;
+  let latest = -1;
+  for (const [index, event] of batch.events.entries()) {
+    const { kind, robot, order } = event;
+    byId('history').children[index].setAttribute('aria-pressed', event.tick === tick);
+    if (event.tick > tick) continue;
+    latest = index;
+    if (kind === 'assign') {
+      assigned++;
+      targets[robot] = orders[order].pickup;
+      labels[robot] = `取货 · 单 ${order + 1}`;
+    } else if (kind === 'pickup') {
+      targets[robot] = orders[order].delivery;
+      labels[robot] = `送货 · 单 ${order + 1}`;
+    } else if (kind === 'requeue') assigned--;
+    else {
+      if (kind === 'delivery') completed++;
+      labels[robot] = kind === 'stop' ? '停机' : '空闲';
+      targets[robot] = batch.paths[robot][tick];
+    }
+  }
+  board.goals = targets;
+  const row = byId('history').children[latest];
+  if (row && animation !== null) byId('history').scrollTop = row.offsetTop - 100;
+  byId('progress').textContent = `${completed} / ${orders.length} 单`;
+  const waiting = orders.filter(order => order.release <= tick).length - assigned;
+  byId('message').textContent = `排队 ${waiting} 单 · 执行 ${assigned - completed} 单 · 已送达 ${completed} 单`;
+  return labels;
 }
 
 byId('live').onclick = () => {
@@ -462,6 +525,7 @@ function render() {
     }
   }
   if (byId('message').textContent !== message) byId('message').textContent = message;
+  const labels = batch && showBatch(tick);
   for (const [i, unit] of Array.from(byId('fleet').children).entries()) {
     unit.setAttribute('aria-pressed', i === focus);
     const path = plan.paths[i];
@@ -472,7 +536,7 @@ function render() {
       else if (path[tick - offset] === path[tick - offset + 1]) text = '等待避让';
       else text = `第 ${arrival} 步到达`;
     }
-    unit.querySelector('span').textContent = text;
+    unit.querySelector('span').textContent = labels?.[i] ?? text;
   }
   drawFrame();
 }

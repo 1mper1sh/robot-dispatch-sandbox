@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { solve } from '../web/engine.js';
 import { createShift, demoShift, applyEvent, positions, atTick } from '../web/live.mjs';
-import { scenes } from '../web/scenes.mjs';
+import { scenes, orders } from '../web/scenes.mjs';
 
 const run = (scene, mode = scene.mode) => JSON.parse(solve(JSON.stringify({...scene, mode})));
 const [warehouse, crossing, bay, large] = scenes;
@@ -172,3 +172,62 @@ const corridor = createShift(bay, solve);
 assert.ok(applyEvent(corridor, 0, 'road', 12, solve));
 assert.equal(corridor.length, 1);
 console.log('Live route verified: closure, dispatch, deferred order, reopening and rejected edits');
+
+// Verify a full shift, including occupied cells after a failure and ownership
+// transfers. A single robot can only carry one order at a time.
+for (const outage of [undefined, { robot: 0, start: 1, end: 18 }]) {
+  const batch = run({ ...warehouse, orders, horizon: 100, outage }, 'shift');
+  assert.equal(batch.status, 'ok');
+  assert.equal(batch.completed, orders.length);
+  assert.equal(batch.duration, outage ? 59 : 54);
+  const owners = new Map();
+  const delivered = new Set();
+  const loaded = new Set();
+  for (const event of batch.events) {
+    const { robot, order, tick, kind } = event;
+    const job = orders[order];
+    const cell = batch.paths[robot][tick];
+    if (kind === 'assign') {
+      assert(!owners.has(order) && !delivered.has(order) && tick >= job.release);
+      assert(![...owners.values()].includes(robot));
+      owners.set(order, robot);
+    } else if (kind === 'pickup') {
+      assert.equal(owners.get(order), robot);
+      assert.equal(cell, job.pickup);
+      loaded.add(order);
+    } else if (kind === 'delivery') {
+      assert.equal(owners.get(order), robot);
+      assert(loaded.delete(order));
+      assert.equal(cell, job.delivery);
+      delivered.add(order);
+      owners.delete(order);
+    } else if (kind === 'requeue') {
+      assert(!loaded.has(order));
+      assert(owners.delete(order));
+    }
+  }
+  assert.equal(delivered.size, orders.length);
+  if (outage) {
+    assert(batch.events.some(e => e.order === 0 && e.robot === 2 && e.kind === 'assign'));
+    assert.equal(new Set(batch.paths[0].slice(1, 19)).size, 1);
+  }
+  let previous = warehouse.starts;
+  for (let tick = 0; tick <= batch.duration; tick++) {
+    const now = batch.paths.map(path => path[tick]);
+    assert.equal(new Set(now).size, now.length);
+    for (const [i, cell] of now.entries()) {
+      const dx = Math.abs(cell % warehouse.width - previous[i] % warehouse.width);
+      const dy = Math.abs(Math.floor(cell / warehouse.width) - Math.floor(previous[i] / warehouse.width));
+      assert(dx + dy <= 1 && !warehouse.walls.includes(cell));
+      for (let j = 0; j < i; j++) assert(cell !== previous[j] || now[j] !== previous[i]);
+    }
+    previous = now;
+  }
+}
+
+const waves = Array.from({ length: 20 }, (_, wave) =>
+  orders.map(order => ({ ...order, release: wave * 70 + order.release }))).flat();
+const longShift = run({ ...warehouse, orders: waves, horizon: 1400 }, 'shift');
+assert.equal(longShift.status, 'ok');
+assert.equal(longShift.completed, 240);
+console.log('Continuous pickup and delivery:', longShift.completed, 'orders in', longShift.duration, 'ticks');

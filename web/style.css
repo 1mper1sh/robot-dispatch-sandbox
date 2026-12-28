@@ -558,3 +558,10 @@ canvas.large:active { cursor: grabbing; }
   #camera button { padding: 3px 7px; }
   #results { font-size: 12px; padding: 12px; }
 }
+
+#queue { color: var(--accent); }
+#history { position: relative; display: grid; gap: 4px; max-height: 310px; overflow: auto; }
+#batch label { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+#batch input { accent-color: var(--accent); }
+#throughput { color: #b5c2ca; font-size: 13px; }
+@media (max-width: 600px) { #queue { font-size: 12px; padding: 6px 5px; } }
