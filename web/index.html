@@ -39,6 +39,9 @@
         <div class="stage">
           <canvas aria-label="机器人位置、规划轨迹和冲突点"></canvas>
           <div id="camera" hidden>
+            <select id="fleetCount" aria-label="仓库车数">
+              <option value="16">16 车</option><option value="32">32 车</option><option value="64">64 车</option>
+            </select>
             <button id="out" aria-label="缩小">−</button><button id="fit">全图</button>
             <button id="in" aria-label="放大">＋</button><button id="heat" aria-pressed="false">流量热图</button>
           </div>

@@ -13,6 +13,7 @@ priv struct Request {
   outage : @dispatch.Outage?
   horizon : Int32?
   budget : Int32?
+  safe_intervals : Bool?
 }
 
 ///|
@@ -61,6 +62,7 @@ pub fn solve(input : String) -> String {
       request.walls,
       jobs,
       budget=request.budget.unwrap_or(50000),
+      safe_intervals=request.safe_intervals.unwrap_or(true),
     )
     return @json.ToJson::to_json(result).stringify()
   }
@@ -78,6 +80,7 @@ pub fn solve(input : String) -> String {
     request.walls,
     jobs,
     mode,
+    budget=request.budget.unwrap_or(50000),
     trace~,
   )
   let output = @json.ToJson::to_json(plan)

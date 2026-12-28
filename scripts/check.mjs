@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { solve } from '../web/engine.js';
 import { createShift, demoShift, applyEvent, positions, atTick } from '../web/live.mjs';
-import { scenes, orders } from '../web/scenes.mjs';
+import { scenes, orders, fleet } from '../web/scenes.mjs';
 
 const run = (scene, mode = scene.mode) => JSON.parse(solve(JSON.stringify({...scene, mode})));
 const [warehouse, crossing, bay, large] = scenes;
@@ -231,3 +231,11 @@ const longShift = run({ ...warehouse, orders: waves, horizon: 1400 }, 'shift');
 assert.equal(longShift.status, 'ok');
 assert.equal(longShift.completed, 240);
 console.log('Continuous pickup and delivery:', longShift.completed, 'orders in', longShift.duration, 'ticks');
+
+for (const [cars, budget, duration] of [[32, 50000, 165], [64, 250000, 175]]) {
+  const result = run({ ...large, budget, starts: fleet.starts.slice(0, cars), goals: fleet.goals.slice(0, cars) });
+  assert(result.optimal && result.states <= budget);
+  assert.equal(result.plan.duration, duration);
+  assert.equal(result.plan.paths.length, cars);
+  assert.deepEqual(result.plan.conflicts, []);
+}

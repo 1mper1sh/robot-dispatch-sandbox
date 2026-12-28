@@ -48,6 +48,10 @@ test "cross-check cooperative planners on 6240 tiny instances" {
           jobs[1],
         )
         if optimum >= 0 {
+          let adaptive = plan_adaptive(3, 2, walls, jobs)
+          assert_true(adaptive.optimal)
+          assert_eq(adaptive.plan.duration, optimum)
+          assert_true(audit(3, 2, walls, jobs, adaptive.plan.paths) is Some([]))
           let cooperative = plan(3, 2, walls, jobs, Cbs)
           assert_eq(cooperative.status, "ok")
           assert_eq(cooperative.duration, optimum)

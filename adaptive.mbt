@@ -21,6 +21,7 @@ pub fn plan_adaptive(
   jobs : Array[Job],
   budget~ : Int32 = 50000,
   trace? : Array[Revision],
+  safe_intervals~ : Bool = true,
 ) -> Schedule {
   if trace is Some(steps) {
     steps.clear()
@@ -52,18 +53,26 @@ pub fn plan_adaptive(
   for reverse in [false, true] {
     let allowance = pool.remaining.min(budget / 5)
     let pass : SearchBudget = { remaining: allowance, }
-    let attempt = try_order(board, jobs, root.paths, reverse, pass)
+    let attempt = try_order(
+      board,
+      jobs,
+      root.paths,
+      reverse,
+      pass,
+      safe_intervals,
+    )
     pool.remaining -= allowance - pass.remaining
     if attempt is Some(candidate) {
       let strategy = if reverse { "reverse" } else { "forward" }
-      if candidate.duration == root.duration {
-        return report(candidate, strategy, bound, true)
-      }
-      if best is Some((previous, _)) && previous.duration <= candidate.duration {
+      if best is Some((previous, _)) &&
+        route_score(previous) <= route_score(candidate) {
         continue
       }
       best = Some((candidate, strategy))
     }
+  }
+  if best is Some((candidate, strategy)) && candidate.duration == root.duration {
+    return report(candidate, strategy, bound, true)
   }
   let result = resolve_conflicts(board, jobs, root, pool, trace, true)
   if result.status == "budget" && best is Some((candidate, strategy)) {
@@ -79,6 +88,7 @@ fn try_order(
   independent : Array[Array[Int32]],
   reverse : Bool,
   pool : SearchBudget,
+  safe_intervals : Bool,
 ) -> Plan? {
   let busy = Reservations::new()
   let paths = []
@@ -88,7 +98,11 @@ fn try_order(
     let path = if can_reuse(busy, original) {
       original
     } else {
-      let (status, rerouted) = find_path(board, jobs[index], busy, pool)
+      let (status, rerouted) = if safe_intervals {
+        interval_path(board, jobs[index], busy, pool)
+      } else {
+        find_path(board, jobs[index], busy, pool)
+      }
       if status != "ok" {
         return None
       }
@@ -157,4 +171,14 @@ test "adaptive validation and direct path certificate" {
   assert_eq(direct.strategy, "independent")
   assert_true(direct.optimal)
   assert_eq(direct.lower_bound, Some(3))
+}
+
+///|
+/// Prefer earlier individual arrivals when the fleet finishes at the same time.
+fn route_score(plan : Plan) -> (Int32, Int64) {
+  let mut total = 0L
+  for path in plan.paths {
+    total += (path.length() - 1).to_int64()
+  }
+  (plan.duration, total)
 }

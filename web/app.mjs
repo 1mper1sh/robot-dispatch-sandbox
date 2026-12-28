@@ -1,6 +1,6 @@
 import { solve } from './engine.js';
 import { createShift, demoShift, applyEvent, atTick } from './live.mjs';
-import { scenes, orders } from './scenes.mjs';
+import { scenes, orders, fleet } from './scenes.mjs';
 import { colors, draw, layout } from './map.mjs';
 
 const byId = (id) => document.getElementById(id);
@@ -257,6 +257,17 @@ function drawFrame() {
 
 let sceneIndex = 0;
 let editing = false;
+function freshBoard(index) {
+  const scene = structuredClone(scenes[index]);
+  if (index === 3) {
+    const count = Number(byId('fleetCount').value);
+    scene.starts = fleet.starts.slice(0, count);
+    scene.goals = fleet.goals.slice(0, count);
+    scene.budget = count === 64 ? 250000 : 50000;
+  }
+  return scene;
+}
+byId('fleetCount').onchange = () => selectScene(3);
 function selectScene(index) {
   setLive(false);
   sceneIndex = index;
@@ -264,7 +275,7 @@ function selectScene(index) {
   byId('reset').disabled = true;
   byId('tool').value = 'walls';
   byId('target').replaceChildren();
-  board = structuredClone(scenes[index]);
+  board = freshBoard(index);
   fit();
   camera.heat = false;
   byId('heat').setAttribute('aria-pressed', false);
@@ -326,7 +337,7 @@ byId('reset').onclick = () => {
     return;
   }
   const mode = board.mode;
-  board = structuredClone(scenes[sceneIndex]);
+  board = freshBoard(sceneIndex);
   board.mode = mode;
   byId('reset').disabled = true;
   showTool();
@@ -378,7 +389,7 @@ function compute() {
       path.join() === independent.paths[i].join() ? [] : [i + 1]);
     byId('decision').textContent = `${names[schedule.strategy]} · ${solution.duration} 步，${verdict}`;
     const change = changed.length ? ` · ${changed.join('、')} 号车改路` : '';
-    byId('explanation').textContent = `全队至少需要 ${schedule.lower_bound} 步 · 搜索 ${schedule.states.toLocaleString('en-US')} 个状态${change}`;
+    byId('explanation').textContent = `全队至少需要 ${schedule.lower_bound} 步 · 搜索 ${schedule.states.toLocaleString('en-US')} / ${(board.budget ?? 50000).toLocaleString('en-US')} 个状态${changed.length > 4 ? ` · ${changed.length} 台车改路` : change}`;
     byId('compareRoutes').hidden = !independent.conflicts.length;
     byId('original').setAttribute('aria-pressed', false);
     byId('resolved').setAttribute('aria-pressed', false);

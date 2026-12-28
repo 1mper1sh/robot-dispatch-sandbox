@@ -1,5 +1,13 @@
 export const colors = ['#68dcff', '#ffb657', '#cf9bff', '#8aef9b', '#ff829a', '#c3d979', '#68e6c7', '#ff9568',
   '#9dafff', '#ffe266', '#e79dd1', '#acdeec', '#91c9a6', '#dcaf92', '#afadff', '#57ccff'];
+for (let i = colors.length; i < 64; i++) {
+  const hue = (i * 137.508) % 360;
+  const channels = [0, 240, 120].map(offset => {
+    const radians = (hue + offset) * Math.PI / 180;
+    return Math.round(178 + 74 * Math.cos(radians)).toString(16);
+  });
+  colors.push(`#${channels.join('')}`);
+}
 const alarm = '#ff6865';
 
 export function layout(canvas, board, camera) {

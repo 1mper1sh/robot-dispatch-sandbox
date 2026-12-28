@@ -565,3 +565,5 @@ canvas.large:active { cursor: grabbing; }
 #batch input { accent-color: var(--accent); }
 #throughput { color: #b5c2ca; font-size: 13px; }
 @media (max-width: 600px) { #queue { font-size: 12px; padding: 6px 5px; } }
+
+#fleetCount { padding: 4px; font-size: 12px; border-color: var(--line); }
