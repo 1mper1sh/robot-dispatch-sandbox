@@ -106,45 +106,15 @@ assert.deepEqual(lanes.paths, starts.map(start =>
   Array.from({ length: width }, (_, step) => start + step)
 ));
 
-// Independent oracle for three labelled cars on a 2×2 loop. Enumerate the
-// complete joint state graph, including rotations and permanently parked cars.
-const placements = [...permutations([0, 1, 2, 3])].map(order => order.slice(0, 3));
-function loopOptimum(starts, goals) {
-  const queue = [{ cells: starts, tick: 0 }];
-  const seen = new Set([starts.join()]);
-  for (const { cells, tick } of queue) {
-    if (cells.every((cell, i) => cell === goals[i])) return tick;
-    for (const next of placements) {
-      if (seen.has(next.join())) continue;
-      const legal = cells.every((cell, i) => {
-        if (cell === next[i]) return true;
-        if (cell === goals[i] || (cell ^ next[i]) === 3) return false;
-        return !cells.some((other, j) => other === next[i] && next[j] === cell);
-      });
-      if (legal) {
-        seen.add(next.join());
-        queue.push({ cells: next, tick: tick + 1 });
-      }
-    }
-  }
-  return null;
-}
-let verified = 0;
-for (const starts of placements) {
-  for (const goals of placements) {
-    const optimal = loopOptimum(starts, goals);
-    if (optimal === null) continue;
-    const plan = run({ width: 2, height: 2, walls: [], starts, goals, mode: 'cbs' });
-    assert.equal(plan.status, 'ok');
-    assert.equal(plan.duration, optimal);
-    const schedule = run({ width: 2, height: 2, walls: [], starts, goals }, 'adaptive');
-    assert(schedule.optimal);
-    assert.equal(schedule.plan.duration, optimal);
-    verified++;
-  }
-}
-assert.equal(verified, 288);
-console.log('CBS matches joint BFS on', verified, 'solvable three-car loop cases');
+// MoonBit tests exhaust the ring. Also check the serialized three-car
+// rotation through both response formats exposed by the browser bridge.
+const ring = { width: 2, height: 2, walls: [], starts: [0, 1, 3], goals: [1, 3, 2] };
+const rotation = run(ring, 'cbs');
+assert.equal(rotation.status, 'ok');
+assert.deepEqual(rotation.paths, [[0, 1], [1, 3], [3, 2]]);
+const schedule = run(ring, 'adaptive');
+assert(schedule.optimal);
+assert.deepEqual(schedule.plan.paths, rotation.paths);
 
 // Replay only committed prefixes. Replanning must never move a robot at the
 // event boundary or change a wall on an earlier frame.

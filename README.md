@@ -34,17 +34,18 @@
 
 ## 从源码运行
 
-在装有 [MoonBit](https://www.moonbitlang.com/download/) 和 Node.js 24 的环境中执行以下命令。构建脚本使用 POSIX shell。
+调度引擎和命令行示例只依赖 [MoonBit](https://www.moonbitlang.com/download/)，已用 `moonc 1.0.0-rc3` 验证。`adaptive.mbt` 负责选路，`cbs.mbt` 解决冲突，`dispatch.mbt` 和 `shift.mbt` 负责派单与连续取送，`audit.mbt` 独立校验轨迹。`bridge/main.mbt` 把同一套引擎编译给网页调用。构建离线网页还需要 Node.js 24 和 POSIX shell。
 
 ```sh
 git clone https://github.com/1mper1sh/robot-dispatch-sandbox.git
 cd robot-dispatch-sandbox
+moon version --all
 moon run examples/crossing
 sh scripts/build.sh
 node scripts/offline.mjs
 ```
 
-`moon run` 会打印十字路口两套轨迹和校验结果。最后两条命令生成 `dist/robot-dispatch.html`。开发网页时也可以在构建后运行 `python3 -m http.server 8000 --directory web`，访问 `http://localhost:8000`。
+`moon run` 先打印独立寻路的轨迹，第 2 步两车相撞，输出 `Verified collisions: 1`。接着 2 号车等 1 步，两车在第 5 步全部到站，输出 `Verified collisions: 0`。最后两条命令生成 `dist/robot-dispatch.html`。开发网页时也可以在构建后运行 `python3 -m http.server 8000 --directory web`，访问 `http://localhost:8000`。
 
 ## 连续取送
 
@@ -131,11 +132,15 @@ moon package --list
 
 `planner_wbtest.mbt` 遍历 3×2 网格的全部 64 种障碍布局，组合不同的双车起点和不同的双车终点，共 6,240 个案例。每个案例都用朴素的双车广度优先搜索核对联合 A* 的有无解和最短用时，所有有解案例还会核对 CBS 的用时并独立校验轨迹。联合搜索找到解时，完成时间至少等于两条独立最短路中较长的那条。时空预约成功时，联合搜索的完成时间应小于或等于预约方案。另有一个 64×64 空地图测试，两车从对角出发互换位置，默认 50,000 个联合状态的预算下，126 步全部到站。
 
-`scripts/check.mjs` 在 2×2 环道上用三车联合广搜核对了全部 288 个有解案例的 CBS 最短用时。它还用编译出的 JS 接口检查三张预设地图上每次改路的约束和车辆，四车仓库的 24 种优先顺序均能通过，用时 13 或 14 步。脚本还检查 256 台车各走一条 16 格的平行通道，逐格核对全部轨迹。校验器在每一步按车辆落点分组，只检查落在同一格的车和可能迎面换位的车。
+`loop_wbtest.mbt` 枚举 2×2 环道上三台车的 576 种起终点组合，用独立广度优先搜索核对全部 288 个有解案例的 CBS 和自适应规划最短用时，并检查每条轨迹。`shift_wbtest.mbt` 在两车取送四单的过程中，分别让每台车在第 0 至 7 步停机 1、4 或 10 步。48 组测试逐步检查停车和避碰，按事件核对订单归属、取货位置和交付次数。两组测试都随 `moon test` 运行。
+
+`scripts/check.mjs` 用编译出的 JS 接口检查三张预设地图上每次改路的约束和车辆，四车仓库的 24 种优先顺序均能通过，用时 13 或 14 步。脚本还检查 256 台车各走一条 16 格的平行通道，逐格核对全部轨迹。校验器在每一步按车辆落点分组，只检查落在同一格的车和可能迎面换位的车。
 
 动态示例的测试逐步核对车辆位置、格子占用、相向换位和封路生效时间，并验证延后派单、解封及无解操作的回退。每个新订单只指定一个终点。仿真按离散步推进，每次调度只处理当时已知的任务。
 
 时空预约的思路参考 David Silver 的 [Cooperative Pathfinding](https://ocs.aaai.org/Papers/AIIDE/2005/AIIDE05-020.pdf)。代码采用 [MIT 许可](LICENSE)。
+
+大型仓库预设和基准数据来自 [Moving AI Lab](https://www.movingai.com/benchmarks/) 的 MAPF 数据集，遵循 [Open Data Commons Attribution 1.0](https://opendatacommons.org/licenses/by/1-0/)。网页按 `warehouse-10-20-10-2-1` 的货架布局生成网格，把 random 第 5 组的前 16、32 或 64 对坐标转成行优先编号。
 
 ## 复跑 600 组多车测试
 

@@ -57,6 +57,12 @@ h2,
   display: flex;
   align-items: center;
 }
+footer {
+  padding: 0 3vw 16px;
+  color: var(--dim);
+  font-size: 12px;
+  text-align: center;
+}
 header {
   height: 68px;
   gap: 14px;

@@ -23,11 +23,15 @@ jobs:
       - name: Check and test both targets
         run: |
           moon version --all
-          moon check
+          moon fmt
+          git diff --exit-code
+          moon check --deny-warn
           moon test
           moon run examples/crossing
-          moon check --target js
+          moon check --target js --deny-warn
           moon test --target js
+          moon test --release
+          moon test --target js --release
       - name: Verify compiled scenarios and package
         run: |
           sh scripts/build.sh
